@@ -1,0 +1,63 @@
+# Publishes the page to GitHub Pages from the default branch. It does nothing until Pages is turned
+# on: Settings → Pages → Source: GitHub Actions. After that, every push publishes; to publish at
+# once, run this workflow by hand from the Actions tab.
+name: Publish
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      pages: ${{ steps.pages.outputs.state }}
+    steps:
+      - name: Is Pages turned on?
+        id: pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh api "repos/$GITHUB_REPOSITORY/pages" --silent; then
+            echo "state=on" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice title=Not published::GitHub Pages is off. Turn it on under Settings, Pages, Source: GitHub Actions, then run this workflow again."
+          fi
+      - if: steps.pages.outputs.state == 'on'
+        uses: actions/checkout@v6
+      - if: steps.pages.outputs.state == 'on'
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - if: steps.pages.outputs.state == 'on'
+        run: npm ci && npm run build
+      - if: steps.pages.outputs.state == 'on'
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: dist
+
+  publish:
+    needs: build
+    if: needs.build.outputs.pages == 'on'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4
