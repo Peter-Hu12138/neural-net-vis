@@ -165,7 +165,8 @@ export function makeSteps(lab: Lab): Step[] {
     return (await until(() => !store.running, alive)) && alive();
   };
   const wipe = async (alive: () => boolean) => {
-    await lab.valley.ready();
+    // The curve was on stage while the network learnt, with a weight that mattered most before that.
+    await lab.valley.heaviest();
     if (!alive()) return;
     floor = lab.valley.loss();
     await lab.valley.moveTo(0);

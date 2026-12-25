@@ -8,7 +8,7 @@ Raster is checked at two levels:
 | Browser | Playwright + Chromium | `npm run test:e2e` | Every user-facing feature, run against the production build, with screenshots |
 | Adversarial review | Independent reviewer agents | sections 4 and 7 | The analysis views (08–11), then the datasets release: maths, behaviour, integration, design and code, each finding backed by a reproduction |
 
-Both suites run on GitHub for every push ([`check.yml`](../.github/workflows/check.yml)). At the time of writing **414 of 414 unit tests** and **168 of 168 browser tests** pass. There, a browser test that fails gets one more try, and the log lists it as flaky if it then passes; elsewhere there is no second try.
+Both suites run on GitHub for every push ([`check.yml`](../.github/workflows/check.yml)). At the time of writing **414 of 414 unit tests** and **169 of 169 browser tests** pass. There, a browser test that fails gets one more try, and the log lists it as flaky if it then passes; elsewhere there is no second try.
 
 ```bash
 npm install
@@ -687,7 +687,7 @@ The scenes of `src/tour/scenes.ts` are trained as on the page, from 16 random st
 
 ### 8.4 In the browser
 
-- `e2e/tour.spec.ts` (18 tests): every step's claim on the running page; the keyboard, the addresses, Back and Forward; the reader's own network comes back afterwards; every step fits 1280 × 720, 1440 × 900 and 1920 × 1080 without scrolling; the cover on a browser slowed down twelve times; phone; reduced motion.
+- `e2e/tour.spec.ts` (19 tests): every step's claim on the running page; the keyboard, the addresses, Back and Forward; the reader's own network comes back afterwards; every step fits 1280 × 720, 1440 × 900 and 1920 × 1080 without scrolling; the cover on a browser slowed down twelve times; phone; reduced motion.
 - `e2e/start.spec.ts` (9 tests): the page asks no other server for anything; "Draw a digit" and `#draw` lead to a pad that reads digits, with and without workers, also when the address is typed into an open page; Back never replaces the reader's network; a failed download says so and can be tried again.
 - `e2e/layout.spec.ts` (12 tests): at four window widths, and with digits, photos and points, the first five sections fill the page, in order and without overlap; nothing jumps while the page loads, at five window sizes and on a slowed-down network; on a small laptop the control bar stays one line.
 - `e2e/valley.spec.ts` (7 tests): wiping a weight breaks the live network and following its slope mends it; all slopes agree; the dot can be dragged and moved with the keyboard.
@@ -726,3 +726,4 @@ The last measurement gives 100 for accessibility on both pages.
 | A browser test that failed once, while the machine was busy | On a slow machine the plane is computed at fewer points, and a line under the plot says so. That line made the tour's cover 16 px too tall for a 1440 × 900 window. Slowing the browser down on purpose showed something worse: the border had a corner at every point. | The tour leaves the line out, and a coarse map is refined with splines through the network's scores. On the cover's network at 25 × 25 points the border is now 1.2 px off the true one on average, not 3.0, and 0.5% of the plane has the wrong colour, not 1.6%. |
 | GitHub's test machine | A test scrolled to the walkthrough and at once asked which layer the network diagram marks. The mark follows what is on screen, which the browser reports a frame or two later. | The page was right. The test waits for the mark. |
 | The whole browser suite once more | A test wanted colour in the first of 60 photos drawn at random. One CIFAR-10 photo in twenty-four is all grey, and that day it came first. | It counts the coloured ones among all 60. |
+| GitHub's test machine, one time in ten | Step 4 says it wipes the weight that matters most, and the loss hardly rose. Opened by its address, the step chose the weight before the training: in 37 of 40 visits another one mattered more, and in 4 the damage did not show at all. | The weight is chosen once the network has learnt. The test measures from outside what each weight is worth. |

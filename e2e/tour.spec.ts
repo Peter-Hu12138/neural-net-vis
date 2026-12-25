@@ -12,8 +12,8 @@ interface Raster {
     status: { seen: number } | null;
     evals: { acc: number }[];
     custom: unknown[];
-    data: { trainY: { length: number } } | null;
-    net: { getWeights(): Float32Array[] };
+    data: { trainX: Float32Array; trainY: Uint8Array } | null;
+    net: { getWeights(): Float32Array[]; blocks: { W: Float32Array }[]; forward(x: Float32Array): Float32Array };
   };
 }
 type Win = { raster: Raster };
@@ -171,6 +171,36 @@ test('step 4: the slope leads back down, a long step overshoots, and all slopes 
   // Walking again starts from the same place, not from the far wall.
   await page.locator('#try-walk').click();
   await expect(say(page)).toContainText('At the floor after', { timeout: 30_000 });
+});
+
+test('step 4: the weight that is wiped is the one that matters most to the trained network', async ({ page }) => {
+  // Opened by its address, the step trains its network while the curve is on stage already. Each visit starts from other weights.
+  for (let visit = 0; visit < 3; visit++) {
+    await openAt(page, 4);
+    await expect(page.locator('.valley-kpis .kpi b').first()).toHaveText('0.000', { timeout: 60_000 });
+    await expect(page.locator('#try-walk')).toBeEnabled();
+    const [wiped, trained] = await figures(page);
+    expect(wiped - trained, 'the damage shows').toBeGreaterThan(0.2);
+    // Put it back, and see what each of the first layer's weights is worth on all 300 examples.
+    await page.locator('#valley-back').evaluate((b: HTMLElement) => b.click());
+    await expect(page.locator('#valley-wipe')).toBeEnabled(); // only once the weight has arrived
+    const most = await page.evaluate(() => {
+      const { net, data } = (window as unknown as Win).raster.store;
+      const { trainX: x, trainY: y } = data!;
+      const loss = () => y.reduce((sum, c, i) => sum - Math.log(net.forward(x.subarray(2 * i, 2 * i + 2))[c]), 0) / y.length;
+      const W = net.blocks[0].W;
+      const without = Array.from(W, (w, i) => {
+        W[i] = 0;
+        const l = loss();
+        W[i] = w;
+        return l;
+      });
+      const i = without.indexOf(Math.max(...without));
+      return `Dense 1, unit ${Math.floor(i / 2) + 1}, from ${['x₁', 'x₂'][i % 2]}`;
+    });
+    await expect(page.locator('#valley-name')).toHaveText(most);
+    await page.goto('about:blank');
+  }
 });
 
 test('step 5: 60 examples are learnt by heart; ten times as many close the gap', async ({ page }) => {

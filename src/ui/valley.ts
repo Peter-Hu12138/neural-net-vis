@@ -61,8 +61,8 @@ const WALK_STEPS = 12;
 const PAD = { l: 44, r: 14, t: 22, b: 40 };
 
 export interface Valley {
-  /** Resolves once the curve of the network now on the page has been measured. */
-  ready(): Promise<void>;
+  /** Turns to the weight that matters most in the network now on the page, and measures its curve. */
+  heaviest(): Promise<void>;
   /** Moves the weight to a value, as a drag would. */
   moveTo(value: number): Promise<void>;
   setRate(which: Pace): void;
@@ -807,11 +807,10 @@ export function mountValley(root: HTMLElement): Valley {
       if (stale && visible && !jobs.curve) refresh(ref ? null : 'heaviest');
     }, ms);
   };
-  /** Another network or other data: start over, with that network's most important weight. */
-  const reset = () => {
+  /** Starts over, with the most important weight of the network now on the page. */
+  const restart = () => {
     cancel('read');
     cancel('curve');
-    batch = makeBatch();
     ref = null;
     measured = 0;
     stale = true;
@@ -824,6 +823,11 @@ export function mountValley(root: HTMLElement): Valley {
     name.textContent = '…';
     later(0);
     sync();
+  };
+  /** Another network or other data. */
+  const reset = () => {
+    batch = makeBatch();
+    restart();
   };
   store.on('model', reset);
   store.on('data', reset);
@@ -878,7 +882,10 @@ export function mountValley(root: HTMLElement): Valley {
   reset();
 
   return {
-    ready: () => (ready() ? Promise.resolve() : new Promise((r) => waiting.push(r))),
+    heaviest: () => {
+      restart();
+      return new Promise((r) => waiting.push(r));
+    },
     moveTo: move,
     setRate: (which) => {
       chosen = PACES.indexOf(which);
