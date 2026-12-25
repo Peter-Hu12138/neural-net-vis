@@ -23,6 +23,7 @@ import { mountAttribution } from './ui/attributionView';
 import { mountDistributions } from './ui/distView';
 import { mountEmbedding } from './ui/embeddingView';
 import { mountUnits } from './ui/unitsView';
+import { mountValley } from './ui/valley';
 
 mountLogo();
 mountControls();
@@ -36,6 +37,7 @@ mountBoundary();
 mountInspector();
 mountCharts();
 mountBackprop();
+mountValley($('valley'));
 mountDataPanel();
 mountDistributions();
 mountUnits();

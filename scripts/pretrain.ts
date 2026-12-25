@@ -423,7 +423,7 @@ function runJob(job: RunJob, sets: Sets): RunResult {
       const y = loadSample(t, i, x);
       const p = net.forward(x);
       if (argmax(p) === y) correct++;
-      loss += -Math.log(Math.max(p[y], 1e-12));
+      loss += net.loss(y);
     }
     return { acc: correct / t.n, loss: loss / t.n };
   };
@@ -487,7 +487,7 @@ function workerMain(): void {
         const y = loadSample(set, i, x);
         const p = model.forward(x);
         if (argmax(p) === y) correct++;
-        loss += -Math.log(Math.max(p[y], 1e-12));
+        loss += model.loss(y);
       }
       parentPort!.postMessage({ loss, correct, n: Math.max(0, m.to - m.from) } satisfies Reply);
     }

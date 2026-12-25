@@ -65,7 +65,8 @@ export type ToTrainer =
   | { type: 'hyper'; hyper: Hyper }
   /** Caps training at this many samples per second (null = as fast as possible). */
   | { type: 'speed'; samplesPerSec: number | null }
-  | { type: 'weights'; weights: Float32Array[] }
+  /** Weights changed by hand. `rev` numbers these changes; the trainer returns the last one it has. */
+  | { type: 'weights'; weights: Float32Array[]; rev?: number }
   | { type: 'custom'; samples: CustomSample[] }
   | { type: 'play' }
   | { type: 'pause' }
@@ -76,8 +77,12 @@ export type FromTrainer =
   | { type: 'ready' }
   | { type: 'status'; status: Status }
   | { type: 'metrics'; version: number; points: TrainPoint[]; evals: EvalPoint[] }
-  /** `weightsId` changes with every change to the trainer's weights (see EvalPoint.weightsId). */
-  | { type: 'weights'; version: number; step: number; weightsId: number; weights: Float32Array[] };
+  /**
+   * `weightsId` changes with every change to the trainer's weights (see EvalPoint.weightsId).
+   * `manual` is the last change by hand they include: the page ignores older ones, which would
+   * undo what the reader has just done.
+   */
+  | { type: 'weights'; version: number; step: number; weightsId: number; manual: number; weights: Float32Array[] };
 
 /** Each custom image is shown this many times per epoch so a handful of them still matter. */
 export const CUSTOM_REPEAT = 10;

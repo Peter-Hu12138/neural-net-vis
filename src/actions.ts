@@ -1,6 +1,7 @@
 import { Network } from './nn/network';
 import { DEFAULT_LR } from './nn/optim';
 import { analysis } from './analysis/client';
+import { setWeightAt, type WeightRef } from './analysis/valley';
 import { datasetInfo, featureShape, limitTraining, pointsData, sampleCaption, sampleInput, type Data, type DatasetId } from './data/datasets';
 import { defaultFeatures, featureCatalog, featurize, type FeatureId } from './data/features';
 import { loadImageDataset } from './data/images';
@@ -17,6 +18,8 @@ let weightsQueued = false;
  * a change on the page (a rebuild, a manual update) that the trainer has not sent back yet.
  */
 let heldWeightsId: number | null = null;
+/** Counts the changes made to the weights by hand (applyWeights, previewWeight). */
+let manualRev = 0;
 
 function sameWeights(net: Network, ws: Float32Array[]): boolean {
   return net.blocks.every((b, i) => equal(b.W, ws[2 * i]) && equal(b.b, ws[2 * i + 1]));
@@ -44,7 +47,7 @@ function onMessage(m: FromTrainer): void {
       store.emit('metrics');
       break;
     case 'weights':
-      if (m.version !== store.version) return;
+      if (m.version !== store.version || m.manual < manualRev) return;
       // The trainer resends unchanged weights after pauses and evaluations; only real changes count.
       if (m.step !== store.weightsStep || !sameWeights(store.net, m.weights)) store.weightsRev++;
       store.net.setWeights(m.weights);
@@ -494,7 +497,19 @@ export function applyWeights(weights: Float32Array[]): void {
   store.net.setWeights(weights);
   store.weightsRev++;
   heldWeightsId = null; // until the trainer, which evaluates them, sends them back
-  client.post({ type: 'weights', weights: weights.map((w) => w.slice()) });
+  client.post({ type: 'weights', weights: weights.map((w) => w.slice()), rev: ++manualRev });
+  store.emit('weights');
+}
+
+/**
+ * Moves one weight of the page's network, for as long as the reader drags it: every view follows,
+ * the trainer hears nothing yet. Finish with applyWeights(store.net.getWeights()).
+ */
+export function previewWeight(r: WeightRef, value: number): void {
+  setWeightAt(store.net, r, value);
+  manualRev++;
+  store.weightsRev++;
+  heldWeightsId = null;
   store.emit('weights');
 }
 

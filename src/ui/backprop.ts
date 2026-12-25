@@ -1141,7 +1141,7 @@ function renderUpdate(el: HTMLElement, t: Trace, ui: { eta: number; onEta: (v: n
   const probe = new Network(t.arch, 0);
   probe.setWeights(next);
   const after = probe.forward(t.x);
-  const lossAfter = -Math.log(Math.max(after[t.label], 1e-12));
+  const lossAfter = probe.loss(t.label);
   // The worked example uses the highest layer that training actually changes.
   const showIdx = t.blocks.map((b) => b.index).filter((i) => !frozen[i]).pop();
   const lines: (string | [string, boolean])[] = [];

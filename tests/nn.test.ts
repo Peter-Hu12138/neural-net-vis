@@ -1,6 +1,6 @@
 import { describe as suite, expect, it } from 'vitest';
 import { mnistArch } from '../src/nn/types';
-import { Network, describe } from '../src/nn/network';
+import { Network, crossEntropy, describe, softmax } from '../src/nn/network';
 import { Optimizer } from '../src/nn/optim';
 import { Rng } from '../src/nn/rng';
 import type { Act, LayerSpec } from '../src/nn/types';
@@ -292,5 +292,24 @@ suite('symmetric input gradients (analyses)', () => {
     net.forward(y);
     const b = net.inputGradient(1, seed, false);
     for (let i = 0; i < 784; i += 31) expect(a[i]).toBeCloseTo(b[i], 6);
+  });
+});
+
+suite('cross-entropy from the scores', () => {
+  it('is −log p of the softmax', () => {
+    const rng = new Rng(5);
+    for (let k = 0; k < 50; k++) {
+      const z = Float32Array.from({ length: 10 }, () => 8 * (rng.next() - 0.5));
+      const p = new Float32Array(10);
+      softmax(z, p);
+      for (let y = 0; y < 10; y++) expect(crossEntropy(z, y)).toBeCloseTo(-Math.log(p[y]), 5);
+    }
+  });
+
+  it('stays exact where the probability rounds to 0 or 1', () => {
+    expect(crossEntropy([0, 100], 0)).toBe(100);
+    expect(crossEntropy([0, 100], 1)).toBeCloseTo(Math.exp(-100), 50);
+    expect(crossEntropy([-2000, 3000], 0)).toBe(5000);
+    expect(crossEntropy([7, 7], 1)).toBeCloseTo(Math.LN2, 12);
   });
 });

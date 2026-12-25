@@ -34,7 +34,7 @@ function harness(spec: LayerSpec[] = [], hyper: Hyper = { lr: 0.01, batchSize: 1
   const evals = () => metrics().flatMap((m) => m.evals);
   const points = () => metrics().flatMap((m) => m.points);
   const last = () => statuses().at(-1)!;
-  const weights = () => log.filter((m): m is { type: 'weights'; version: number; step: number; weightsId: number; weights: Float32Array[] } => m.type === 'weights');
+  const weights = () => log.filter((m): m is { type: 'weights'; version: number; step: number; weightsId: number; manual: number; weights: Float32Array[] } => m.type === 'weights');
   return { t, log, net, statuses, evals, points, last, weights };
 }
 
@@ -150,5 +150,18 @@ describe('Trainer', () => {
     await until(() => h.evals().length === 2);
     // All-zero weights give uniform probabilities: loss = ln 10.
     expect(h.evals()[1].loss).toBeCloseTo(Math.log(10), 4);
+  });
+
+  it('numbers its weights with the last change by hand, so the page can drop late replies', async () => {
+    const h = harness();
+    h.t.handle({ type: 'data', data: toyData(100, 20) });
+    await until(() => h.evals().length === 1);
+    expect(h.weights().every((m) => m.manual === 0)).toBe(true);
+    const ws = h.net.getWeights();
+    h.t.handle({ type: 'weights', weights: ws, rev: 7 });
+    await until(() => h.weights().at(-1)!.manual === 7);
+    h.t.handle({ type: 'step' });
+    await until(() => h.weights().at(-1)!.step === 1);
+    expect(h.weights().at(-1)!.manual).toBe(7);
   });
 });

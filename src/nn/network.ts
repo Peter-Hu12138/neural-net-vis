@@ -545,7 +545,7 @@ export class Network {
 
   /** Cross-entropy loss of the last forward pass against `label`. */
   loss(label: number): number {
-    return -Math.log(Math.max(this.probs[label], 1e-12));
+    return crossEntropy(this.output.a, label);
   }
 
   /**
@@ -644,6 +644,18 @@ export function softmax(z: Float32Array, out: Float32Array): void {
     s += out[i];
   }
   for (let i = 0; i < z.length; i++) out[i] /= s;
+}
+
+/**
+ * Cross-entropy of softmax(z) against `label`, −log p, from the scores themselves:
+ * log Σ e^zᵢ − z_label. Taking the logarithm of the stored probability instead would go wrong
+ * where it rounds to 0 or 1, and the loss would no longer have the slope backpropagation follows.
+ */
+export function crossEntropy(z: ArrayLike<number>, label: number): number {
+  const best = argmax(z);
+  let rest = 0; // Σ e^(zᵢ − z_best) over the others
+  for (let i = 0; i < z.length; i++) if (i !== best) rest += Math.exp(z[i] - z[best]);
+  return z[best] - z[label] + Math.log1p(rest);
 }
 
 export const argmax = (a: ArrayLike<number>): number => {

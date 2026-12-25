@@ -1,0 +1,133 @@
+/* Section 06, second half: one weight, its loss curve and its slope (src/ui/valley.ts). */
+.valley {
+  margin-top: 36px;
+  padding-top: 14px;
+  border-top: 1px solid var(--ink);
+  display: grid;
+  gap: 16px;
+}
+
+.valley-head {
+  display: grid;
+  gap: 6px;
+}
+
+.valley-head h3,
+.valley-check h4 {
+  margin: 0;
+  font-size: 19px;
+  line-height: 1.1;
+  font-weight: 750;
+  letter-spacing: -0.015em;
+}
+
+.valley-check h4 {
+  font-size: 15px;
+}
+
+.valley-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 24px var(--gap);
+  align-items: start;
+}
+
+@media (min-width: 900px) {
+  .valley-grid {
+    grid-template-columns: minmax(0, 8fr) minmax(0, 4fr);
+  }
+}
+
+.valley-main,
+.valley-check {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.valley-pick {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 8px 12px;
+}
+
+.valley-name {
+  font-weight: 700;
+  min-height: 1.45em;
+}
+
+.valley-plot {
+  display: block;
+  cursor: ew-resize;
+  touch-action: pan-y;
+}
+
+.valley-plot[aria-disabled='true'] {
+  cursor: default;
+}
+
+.valley-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.valley-kpis .kpi b {
+  font-size: 18px;
+  white-space: nowrap;
+}
+
+.valley-kpis .kpi .label {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.valley-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 10px 14px;
+}
+
+.valley-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.valley-work {
+  margin: 0;
+  font: 500 13px/1.5 var(--mono);
+  min-height: 1.5em;
+}
+
+.valley-say {
+  margin: 0;
+  font-size: 14px;
+  max-width: 62ch;
+  min-height: 1.45em;
+}
+
+.valley-scatter {
+  display: block;
+}
+
+.valley-check p {
+  margin: 0;
+}
+
+@media (max-width: 560px) {
+  .valley-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  /* Three rates fit on one row of a phone. */
+  .seg.valley-rates {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .seg.valley-rates button:last-child:nth-child(odd) {
+    grid-column: auto;
+  }
+}

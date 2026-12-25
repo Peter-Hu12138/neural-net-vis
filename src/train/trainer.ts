@@ -67,6 +67,8 @@ export class Trainer {
 
   private lastStatus = 0;
   private lastWeights = 0;
+  /** The last change by hand these weights include (see the protocol's 'weights'). */
+  private manual = 0;
   private rate = 0;
   /** Speed cap (samples per second) and the samples it currently allows (a token bucket). */
   private maxRate: number | null = null;
@@ -143,6 +145,7 @@ export class Trainer {
       }
       case 'weights':
         this.net?.setWeights(msg.weights);
+        this.manual = msg.rev ?? this.manual;
         this.weightsId++;
         this.startEval();
         this.schedule();
@@ -347,7 +350,7 @@ export class Trainer {
       const y = d.testY[job.i];
       const p = net.forward(this.x);
       const pred = argmax(p);
-      job.loss += -Math.log(Math.max(p[y], 1e-12));
+      job.loss += net.loss(y);
       if (pred === y) job.correct++;
       job.confusion[y * d.classes + pred]++;
     }
@@ -450,6 +453,6 @@ export class Trainer {
     if (!this.net) return;
     this.lastWeights = performance.now();
     const weights = this.net.getWeights();
-    this.emit({ type: 'weights', version: this.version, step: this.step, weightsId: this.weightsId, weights }, weights.map((w) => w.buffer));
+    this.emit({ type: 'weights', version: this.version, step: this.step, weightsId: this.weightsId, manual: this.manual, weights }, weights.map((w) => w.buffer));
   }
 }
