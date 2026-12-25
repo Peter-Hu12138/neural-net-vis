@@ -97,7 +97,7 @@ test('load a pretrained LeNet: exact architecture and weights, evaluated on the 
   await expect(page.locator('#model-provenance')).toHaveText(`MNIST LeNet, pretrained (${listed.toFixed(1)}% test)`);
   const shown = percent((await page.locator('#model-eval').textContent())!);
   expect(shown, 'accuracy measured on the page’s 2,000 test digits').toBeGreaterThanOrEqual(97);
-  await expect(page.locator('#model-eval')).toContainText('on 2,000 test digits, before any training');
+  await expect(page.locator('#model-eval')).toContainText('on 2,000 test digits, before any further training');
   const acc = await raster(page, (r) => r.store.evals[r.store.evals.length - 1].acc);
   expect(acc).toBeGreaterThanOrEqual(0.97);
   await expect(page.locator('.bar .stat').nth(3).locator('b')).toHaveText(`${(acc * 100).toFixed(1)}%`);

@@ -122,6 +122,11 @@ select {
   font-variant-numeric: tabular-nums;
 }
 
+/* A link straight into the tour: nothing of the lab shows until the tour's own styles are here. */
+.is-touring:not([data-stage]) .page {
+  visibility: hidden;
+}
+
 .page {
   max-width: 1720px;
   margin: 0 auto;
@@ -359,6 +364,7 @@ select {
   letter-spacing: 0.08em;
   text-transform: uppercase;
   white-space: nowrap;
+  text-decoration: none;
   cursor: pointer;
   border-radius: 0;
 }

@@ -255,7 +255,7 @@ export function mountDatasetPicker(): void {
     return { el, sync };
   };
 
-  const noise = slider('dsp-noise', 'Noise', 0, 0.5, 0.05, () => store.pointsConfig.noise, (v) => fixed(v, 2), (v) => setPointsConfig({ noise: v }));
+  const noise = slider('dsp-noise', 'Noise', 0, 1, 0.05, () => store.pointsConfig.noise, (v) => fixed(v, 2), (v) => setPointsConfig({ noise: v }));
   const share = slider('dsp-share', 'Training share', 0.1, 0.9, 0.1, () => store.pointsConfig.trainRatio, (v) => `${Math.round(v * 100)}%`, (v) => setPointsConfig({ trainRatio: v }));
 
   const countSeg = h('div', { class: 'seg dsp-seg', role: 'group', 'aria-labelledby': 'dsp-count-label' });

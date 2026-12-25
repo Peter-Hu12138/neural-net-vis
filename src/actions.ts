@@ -443,6 +443,81 @@ export function setSpeed(speed: Speed): void {
   store.emit('hyper');
 }
 
+/** Trains at a pace of its own until the next setSpeed. */
+export const setPace = (samplesPerSec: number) => client.post({ type: 'speed', samplesPerSec });
+
+/** Sets up an experiment on points in one go: data, input coordinates only, network and settings. */
+export async function setScene(s: { data: SyntheticConfig; spec: LayerSpec[]; hyper: Hyper; pace: number }, seed: number): Promise<void> {
+  const { id, ...config } = s.data;
+  store.pointsConfig = config;
+  store.features = defaultFeatures(2);
+  store.trainLimit = null;
+  store.keepWeights = false;
+  store.modelName = null;
+  store.seed = seed;
+  await setDataset(id);
+  setSpec(structuredClone(s.spec));
+  setHyper(s.hyper);
+  setSpeed('normal');
+  setPace(s.pace);
+}
+
+/** Whether the page still is as it opened: nothing trained, changed or added. */
+export function pageUntouched(): boolean {
+  const d = defaultsFor(datasetInfo('mnist'));
+  const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+  return (
+    store.dataset === 'mnist' &&
+    same([store.spec, store.hyper, store.speed], [d.spec, d.hyper, d.speed]) &&
+    !store.status?.seen &&
+    !store.custom.length &&
+    store.trainLimit === null &&
+    !store.frozen.some(Boolean) &&
+    sameWeights(new Network(store.arch, store.seed), store.net.getWeights())
+  );
+}
+
+/** The reader's own work on the page, to bring back after something else has used the page. */
+export interface SavedPage {
+  dataset: DatasetId;
+  settings: Pick<typeof store, 'pointsConfig' | 'features' | 'trainLimit' | 'keepWeights' | 'modelName' | 'seed'>;
+  spec: LayerSpec[];
+  weights: Float32Array[];
+  frozen: boolean[];
+  hyper: Hyper;
+  speed: Speed;
+  custom: CustomEntry[];
+}
+
+export function savePage(): SavedPage {
+  const { pointsConfig, features, trainLimit, keepWeights, modelName, seed } = store;
+  return structuredClone({
+    dataset: store.dataset,
+    settings: { pointsConfig, features, trainLimit, keepWeights, modelName, seed },
+    spec: store.net.arch.layers, // of the network, not the builder: a spec being edited may be invalid
+    weights: store.net.getWeights(),
+    frozen: store.frozen,
+    hyper: store.hyper,
+    speed: store.speed,
+    custom: store.custom,
+  });
+}
+
+/** Brings a saved page back: the same data, network and weights. Its curves start again. */
+export async function restorePage(s: SavedPage): Promise<void> {
+  Object.assign(store, s.settings);
+  await setDataset(s.dataset);
+  Object.assign(store, s.settings); // a change of input shape has put the defaults in
+  store.spec = s.spec;
+  rebuild(false, { weights: s.weights, frozen: s.frozen });
+  store.modelName = s.settings.modelName;
+  setHyper(s.hyper);
+  setSpeed(s.speed);
+  store.custom = s.custom;
+  syncCustom();
+  store.emit('model');
+}
+
 export const play = () => client.post({ type: 'play' });
 export const pause = () => client.post({ type: 'pause' });
 export const stepOnce = () => client.post({ type: 'step' });

@@ -50,7 +50,11 @@ export class Optimizer {
     const slots = frozen ? this.slots.filter((_, i) => !frozen[i >> 1]) : this.slots;
     for (const s of slots) s.t++;
     if (this.name === 'sgd') {
-      for (const { w, g } of slots) for (let i = 0; i < w.length; i++) w[i] -= lr * g[i] * scale;
+      // #region tour-step
+      for (const { w, g } of slots) {
+        for (let i = 0; i < w.length; i++) w[i] -= lr * g[i] * scale;
+      }
+      // #endregion
     } else if (this.name === 'momentum') {
       const mu = this.momentum;
       for (const { w, g, m } of slots) {

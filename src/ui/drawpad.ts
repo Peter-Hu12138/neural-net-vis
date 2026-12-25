@@ -22,6 +22,7 @@ import { store } from '../store';
 import { $, clear, digitChips, h, segmented, selectField } from './dom';
 import { fitCanvas, paintSample, paintThumb } from './draw';
 import { guessNotice } from './quickstart';
+import { SKETCHES, smoothPath, type SketchDigit } from './sketches';
 import { onThemeChange, palette } from './theme';
 
 /**
@@ -120,7 +121,13 @@ type Source =
   | { kind: 'sample'; x: Float32Array; caption: string; label: number | null; key: string }
   | { kind: 'photo'; img: HTMLImageElement; url: string; name: string; x: Float32Array | null; box: Box | null };
 
-export function mountDrawpad(): void {
+export interface Drawpad {
+  /** Clears the pad and draws a digit on it, as a hand would. */
+  sketch(d: SketchDigit): Promise<void>;
+  clear(): void;
+}
+
+export function mountDrawpad(): Drawpad {
   const root = $('drawpad');
   const info0 = () => store.info;
 
@@ -274,25 +281,31 @@ export function mountDrawpad(): void {
     ctx.stroke();
   };
 
-  pad.addEventListener('pointerdown', (e) => {
-    e.preventDefault();
-    pad.setPointerCapture(e.pointerId);
+  const begin = (p: { x: number; y: number }) => {
     drawing = true;
-    last = pos(e);
+    last = p;
     lastMid = last;
     stroke(last, null, last);
     hasInk = true;
     empty.hidden = true;
     queue();
-  });
-  pad.addEventListener('pointermove', (e) => {
+  };
+  const extend = (p: { x: number; y: number }) => {
     if (!drawing || !last || !lastMid) return;
-    const p = pos(e);
     const mid = { x: (last.x + p.x) / 2, y: (last.y + p.y) / 2 };
     stroke(lastMid, last, mid);
     last = p;
     lastMid = mid;
     queue();
+  };
+  pad.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    pad.setPointerCapture(e.pointerId);
+    sketching = 0; // the reader takes over from a sketch
+    begin(pos(e));
+  });
+  pad.addEventListener('pointermove', (e) => {
+    if (!sketching) extend(pos(e));
   });
   const end = () => {
     if (drawing && last && lastMid) stroke(lastMid, null, last);
@@ -303,7 +316,28 @@ export function mountDrawpad(): void {
   pad.addEventListener('pointerup', end);
   pad.addEventListener('pointercancel', end);
 
+  // A sketch: the pad draws by itself until it is done, cleared, or the reader starts drawing.
+  let sketching = 0;
+  let sketches = 0;
+  const sketch = async (d: SketchDigit): Promise<void> => {
+    clearPad();
+    const token = (sketching = ++sketches);
+    const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    for (const line of SKETCHES[d]) {
+      const path = smoothPath(line).map(([x, y]) => ({ x: x * SIZE, y: y * SIZE }));
+      begin(path[0]);
+      for (let i = 1; i < path.length; i++) {
+        if (!calm && i % 2 === 0) await new Promise(requestAnimationFrame);
+        if (sketching !== token) return;
+        extend(path[i]);
+      }
+      end();
+    }
+    sketching = 0;
+  };
+
   const clearPad = () => {
+    sketching = 0;
     ctx.clearRect(0, 0, SIZE, SIZE);
     hasInk = false;
     empty.hidden = false;
@@ -718,4 +752,5 @@ export function mountDrawpad(): void {
   syncNudges();
   paintThumb(mini, blank(), 28, 28, 56);
   onDataset();
+  return { sketch, clear: clearPad };
 }

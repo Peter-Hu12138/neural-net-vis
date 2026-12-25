@@ -1,0 +1,606 @@
+/* The guided tour (src/tour/tour.ts): a few sentences on the left, the lab's own sections on the
+   right. Which sections stand on stage, and where, follows data-stage on the root element. */
+
+.is-touring .masthead,
+.is-touring .bar,
+.is-touring .datasets,
+.is-touring .colophon,
+.is-touring .sec {
+  display: none;
+}
+
+.is-touring .page {
+  max-width: none;
+  margin: 0;
+}
+
+/* ── The text ─────────────────────────────────────────── */
+
+.tour {
+  background: var(--surface);
+}
+
+.tour-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.tour-count {
+  font: 600 13px/1 var(--mono);
+  color: var(--accent);
+}
+
+.tour-leave {
+  border: 0;
+  padding: 6px 0;
+  background: none;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.tour-leave:hover {
+  color: var(--accent);
+}
+
+.tour-title {
+  margin: 0;
+  font-size: clamp(38px, 4.1vw, 68px);
+  font-weight: 900;
+  font-stretch: 108%;
+  line-height: 0.92;
+  letter-spacing: -0.045em;
+  text-wrap: balance;
+}
+
+.tour-title:focus {
+  outline: none;
+}
+
+.tour-text {
+  display: grid;
+  align-content: start;
+  gap: 16px;
+}
+
+.tour-words {
+  display: grid;
+  gap: 0.75em;
+  font-size: clamp(15px, 1.18vw, 18px);
+  line-height: 1.45;
+}
+
+.tour-words p {
+  margin: 0;
+  max-width: 58ch;
+  text-wrap: pretty;
+}
+
+.tour-formula {
+  margin: 0;
+  padding-left: 14px;
+  border-left: 3px solid var(--accent);
+  font: 500 clamp(15px, 1.2vw, 18px) / 1.4 var(--mono);
+}
+
+.tour-formula var {
+  font-style: normal;
+  font-weight: 600;
+}
+
+.tour-formula sub {
+  font-size: 0.72em;
+  line-height: 0;
+}
+
+.tour-now {
+  margin-top: -12px;
+  color: var(--muted);
+}
+
+/* ── The figures and what to try ──────────────────────── */
+
+.tour-live {
+  display: grid;
+  gap: 12px;
+}
+
+.tour-readings {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 var(--gap);
+  margin: 0;
+}
+
+.tour-readings div {
+  display: flex;
+  flex-direction: column-reverse;
+  justify-content: flex-end;
+  border-top: 1px solid var(--ink);
+  padding-top: 7px;
+}
+
+.tour-readings dt {
+  font-size: 13px;
+  line-height: 1.3;
+  color: var(--ink-2);
+}
+
+.tour-readings dd {
+  margin: 0;
+  font: 500 clamp(28px, 2.7vw, 42px) / 1.05 var(--mono);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.04em;
+}
+
+.tour-readings .is-accent dd {
+  color: var(--accent);
+}
+
+.tour-tries {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.tour-tries .btn[aria-pressed='true'],
+.tour-tries .btn[aria-expanded='true'] {
+  background: var(--ink);
+  color: var(--bg);
+}
+
+.tour-say {
+  margin: 0;
+  min-height: 2.9em;
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+/* ── The steps ────────────────────────────────────────── */
+
+.tour-nav {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-top: 3px solid var(--ink);
+  background: var(--surface);
+}
+
+.tour-nav .btn {
+  height: 44px;
+  font-size: 13px;
+}
+
+.tour-prev {
+  width: 44px;
+  padding: 0;
+}
+
+.tour-nav .tour-next {
+  margin-left: auto;
+  min-width: 104px;
+  padding-inline: 10px;
+}
+
+.tour-dots {
+  display: flex;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tour-dots button {
+  width: 24px;
+  height: 44px;
+  border: 0;
+  padding: 0;
+  background: none;
+  font: 500 13px/1 var(--mono);
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.tour-dots .is-done button {
+  color: var(--ink);
+}
+
+.tour-dots button:hover {
+  color: var(--accent);
+}
+
+.tour-dots button[aria-current] {
+  color: var(--accent);
+  font-weight: 600;
+  box-shadow: inset 0 -3px 0 var(--accent);
+}
+
+/* ── The code of a step ───────────────────────────────── */
+
+.tour-code {
+  position: fixed;
+  z-index: 30;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  max-height: 62dvh;
+  overflow: auto;
+  padding: 16px var(--gutter) 20px;
+  background: var(--surface);
+  border-top: 3px solid var(--ink);
+  display: grid;
+  gap: 18px;
+}
+
+#tour-code-close {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  justify-self: end;
+  margin-bottom: -46px;
+  background: var(--surface);
+}
+
+.tour-excerpt {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.tour-excerpt p {
+  margin: 0;
+  max-width: 74ch;
+  padding-right: 80px;
+  font-size: 14px;
+}
+
+.tour-excerpt a {
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.tour-excerpt pre {
+  margin: 0;
+  overflow: auto;
+  font: 400 12.5px/1.55 var(--mono);
+}
+
+.tour-excerpt pre span {
+  display: block;
+  counter-increment: line;
+}
+
+.tour-excerpt pre span::before {
+  content: counter(line);
+  display: inline-block;
+  width: 4ch;
+  margin-right: 2ch;
+  text-align: right;
+  color: var(--muted);
+}
+
+.tour-excerpt pre i {
+  font-style: normal;
+  color: var(--muted);
+}
+
+/* ── The sections of the lab, on the last page ────────── */
+
+.tour-contents ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 3px solid var(--ink);
+}
+
+.tour-contents li a {
+  display: grid;
+  grid-template-columns: 34px 184px minmax(0, 1fr);
+  align-items: baseline;
+  gap: 4px 16px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--hair);
+  color: inherit;
+  text-decoration: none;
+}
+
+.tour-contents li b {
+  font-size: 21px;
+  line-height: 1.1;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+}
+
+.tour-contents li span:last-child {
+  color: var(--ink-2);
+}
+
+.tour-contents li a:hover b {
+  color: var(--accent);
+}
+
+.tour-contents .hint {
+  margin-top: 16px;
+}
+
+.tour-contents .hint a {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+/* ── The stage ────────────────────────────────────────── */
+
+:root.is-touring[data-stage='spiral'] .grid > #draw,
+:root.is-touring[data-stage='plane'] .grid > :is(#draw, #network),
+:root.is-touring[data-stage='valley'] .grid > :is(#draw, #backprop),
+:root.is-touring[data-stage='fit'] .grid > :is(#draw, #training),
+:root.is-touring[data-stage='digits'] .grid > :is(#draw, #network) {
+  display: block;
+}
+
+:root.is-touring[data-stage='contents'] .page {
+  display: none;
+}
+
+/* On stage, a section is its plot: explanations and settings wait in the lab. */
+.is-touring .sec-note,
+.is-touring .bd-lead,
+.is-touring .bd-controls,
+.is-touring .bd-metrics,
+.is-touring .probe-row,
+.is-touring .nv-plane-note,
+.is-touring .nv-res-note,
+.is-touring .guess,
+.is-touring .add-train,
+.is-touring .dp-modes,
+.is-touring .pad-tools,
+.is-touring .pred-big,
+.is-touring .valley-kpis .kpi:nth-child(-n + 2),
+.is-touring .valley-head,
+.is-touring .valley-buttons,
+.is-touring .valley-tools,
+.is-touring .valley-say,
+.is-touring .bd-key-item:nth-last-child(-n + 2),
+.is-touring .legend > :nth-child(n + 2),
+.is-touring .valley-check > div:last-child,
+.is-touring #bplab,
+:root.is-touring[data-stage='spiral'] .sec-head,
+:root.is-touring[data-stage='spiral'] .bd-key,
+:root.is-touring[data-stage='fit'] #curves .check,
+:root.is-touring[data-stage='fit'] #curves .kpis,
+:root.is-touring[data-stage='fit'] #curves .charts > :nth-child(3) {
+  display: none;
+}
+
+:root.is-touring[data-stage='spiral'] .grid > .sec {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.is-touring .sec-head {
+  margin-bottom: 12px;
+}
+
+.is-touring .sec-head h2 {
+  font-size: 20px;
+}
+
+.is-touring .bd {
+  gap: 10px;
+}
+
+.is-touring .valley {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+
+.is-touring .valley-kpis {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.is-touring .prediction {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* ── Side by side ─────────────────────────────────────── */
+
+@media (min-width: 1000px) {
+  .is-touring body {
+    display: grid;
+    grid-template-columns: clamp(360px, 33.5vw, 600px) minmax(0, 1fr);
+    height: 100dvh;
+    overflow: hidden;
+  }
+
+  .tour {
+    grid-column: 1;
+    grid-row: 1;
+    height: 100dvh;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) auto auto;
+    gap: 18px;
+    padding-top: 20px;
+    border-right: 3px solid var(--ink);
+  }
+
+  .tour > * {
+    padding-inline: clamp(20px, 2.2vw, 40px);
+  }
+
+  .tour-text {
+    overflow: auto;
+  }
+
+  .tour-nav {
+    padding-block: 12px;
+  }
+
+  .is-touring .page,
+  .tour-contents {
+    grid-column: 2;
+    grid-row: 1;
+    height: 100dvh;
+    overflow: auto;
+    padding: 22px clamp(22px, 2.6vw, 48px);
+  }
+
+  .tour-code {
+    left: clamp(360px, 33.5vw, 600px);
+    padding-inline: clamp(22px, 2.6vw, 48px);
+  }
+
+  .is-touring .grid {
+    gap: 24px;
+    align-items: start;
+  }
+
+  :root.is-touring[data-stage='spiral'] .grid {
+    grid-template-columns: minmax(0, 1fr);
+    height: 100%;
+    align-items: center;
+  }
+
+  :root.is-touring[data-stage='spiral'] .bd-plot {
+    display: grid;
+    justify-content: center;
+  }
+
+  :root.is-touring[data-stage='plane'] .grid {
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  }
+
+  :root.is-touring[data-stage='fit'] .grid {
+    grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+  }
+
+  :root.is-touring[data-stage='valley'] .grid,
+  :root.is-touring[data-stage='valley'] .valley-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 28px;
+  }
+
+  :root.is-touring[data-stage='digits'] .grid {
+    grid-template-columns: minmax(240px, 1fr) minmax(0, 1.9fr);
+  }
+
+  :root.is-touring[data-stage] .grid > :is(#draw, #network, #training, #backprop) {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  :root.is-touring[data-stage='plane'] .grid > #network,
+  :root.is-touring[data-stage='fit'] .grid > #training,
+  :root.is-touring[data-stage='digits'] .grid > #network,
+  :root.is-touring[data-stage='valley'] .grid > #draw {
+    grid-column: 2;
+  }
+
+  /* The valley's two parts lie on the stage's own columns: its curve on the left, and on the
+     right the plane, which gives way to the check of the slopes. */
+  :root.is-touring[data-stage='valley'] .grid > #backprop {
+    grid-column: 1 / -1;
+  }
+
+  :root.is-touring[data-stage='valley'] .grid > #draw {
+    z-index: 1;
+  }
+
+  :root.is-touring[data-stage='valley']:not([data-aside='check']) .valley-check,
+  :root.is-touring[data-stage='valley'][data-aside='check'] .grid > #draw {
+    display: none;
+  }
+}
+
+/* ── One above the other ──────────────────────────────── */
+
+@media (max-width: 999px) {
+  .is-touring body {
+    display: flex;
+    flex-direction: column;
+    min-height: 100dvh;
+    background: var(--surface);
+  }
+
+  .tour {
+    display: contents;
+  }
+
+  .tour > * {
+    padding-inline: var(--gutter);
+  }
+
+  .tour-top {
+    order: 1;
+    padding-top: 14px;
+  }
+
+  .tour-text {
+    order: 2;
+    padding-block: 14px 20px;
+  }
+
+  .is-touring .page,
+  .tour-contents {
+    order: 3;
+    width: 100%;
+    padding: 16px var(--gutter);
+    background: var(--bg);
+  }
+
+  .tour-live {
+    order: 4;
+    padding-block: 18px 24px;
+  }
+
+  .tour-nav {
+    order: 5;
+    position: sticky;
+    bottom: 0;
+    z-index: 20;
+    margin-top: auto;
+    padding-block: 10px calc(10px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .is-touring .grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+  }
+
+  :root.is-touring[data-stage] .grid > :is(#draw, #network, #training, #backprop) {
+    grid-column: 1;
+  }
+
+  /* The plane first: it is what the text talks about. */
+  :root.is-touring[data-stage='plane'] .grid > #network,
+  :root.is-touring[data-stage='fit'] .grid > #training,
+  :root.is-touring[data-stage='digits'] .grid > #network {
+    order: 2;
+  }
+
+  :root.is-touring[data-stage='valley'] .grid > #draw {
+    order: 2;
+  }
+
+  :root.is-touring[data-stage='valley']:not([data-aside='check']) .valley-check {
+    display: none;
+  }
+
+  /* The first two steps do not speak of the network: their figures follow the plane. */
+  :root.is-touring:is([data-step='1'], [data-step='2']) .grid > #network {
+    display: none;
+  }
+
+  .tour-contents li a {
+    grid-template-columns: 26px minmax(0, 1fr);
+  }
+
+  .tour-contents li span:last-child {
+    grid-column: 2;
+  }
+}

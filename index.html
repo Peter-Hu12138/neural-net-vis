@@ -6,9 +6,11 @@
     <title>Raster Net Lab</title>
     <meta name="description" content="Build a small neural network, train it in the browser on digits, clothes, photos or 2-D and 3-D points, and inspect every weight, gradient and decision boundary." />
     <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=IBM+Plex+Mono:wght@400;500;600&display=swap" />
+    <link rel="preload" href="/node_modules/@fontsource-variable/archivo/files/archivo-latin-wdth-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <script>
+      // On the way into the tour (#tour…), the lab does not flash up first.
+      if (/^#tour/.test(location.hash)) document.documentElement.classList.add('is-touring');
+    </script>
   </head>
   <body>
     <div class="page">
@@ -112,7 +114,7 @@
       </main>
 
       <footer class="colophon">
-        <p id="credits">MNIST by Yann LeCun, Corinna Cortes and Christopher J.C. Burges (CC BY-SA 3.0); Fashion-MNIST by Zalando Research (MIT licence); CIFAR-10 by Alex Krizhevsky, Vinod Nair and Geoffrey Hinton. Subsets of each ship with this page; the point datasets are generated in your browser. Everything trains locally.</p>
+        <p id="credits">MNIST by Yann LeCun, Corinna Cortes and Christopher J.C. Burges (CC BY-SA 3.0); Fashion-MNIST by Zalando Research (MIT licence); CIFAR-10 by Alex Krizhevsky, Vinod Nair and Geoffrey Hinton. Subsets of each ship with this page; the point datasets are generated in your browser. Set in Archivo by Omnibus-Type and IBM Plex Mono by IBM (SIL Open Font License). Everything trains locally.</p>
       </footer>
     </div>
     <div class="tip" id="tip" role="tooltip" hidden></div>

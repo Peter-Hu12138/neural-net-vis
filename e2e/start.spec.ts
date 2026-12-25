@@ -13,17 +13,19 @@ async function drawThree(page: Page): Promise<void> {
   await page.mouse.up();
 }
 
-test('the page loads without a single failed request or error', async ({ page }) => {
+test('the page loads without an error, a failed request, or a request to any other server', async ({ page, baseURL }) => {
   const bad: string[] = [];
   page.on('console', (m) => m.type() === 'error' && bad.push(m.text()));
   page.on('pageerror', (e) => bad.push(String(e)));
   page.on('response', (r) => r.status() >= 400 && bad.push(`${r.status()} ${r.url()}`));
+  page.on('request', (r) => /^(https?|wss?):/.test(r.url()) && !r.url().startsWith(baseURL!) && bad.push(`outside: ${r.url()}`));
   await page.goto('/');
   await expect(page.locator('#fact-data')).toContainText('20,000 train');
   expect((await page.request.get('/favicon.svg')).ok()).toBe(true);
+  // The typefaces come with the page.
+  await expect.poll(() => page.evaluate(() => [document.fonts.check('900 60px Archivo'), document.fonts.check('500 13px "IBM Plex Mono"')])).toEqual([true, true]);
   await page.waitForTimeout(500);
-  // Web fonts come from Google; a test machine without network access is not a fault of the page.
-  expect(bad.filter((b) => !/fonts\.g|ERR_|net::/.test(b))).toEqual([]);
+  expect(bad).toEqual([]);
 });
 
 test('a network draws the wordmark, and can be watched again', async ({ page }) => {

@@ -18,6 +18,8 @@ type Source = 'zoo' | 'file' | 'browser';
 
 type Origin =
   | { kind: 'random' }
+  /** Put back after the tour: `text` is what this line said before it. */
+  | { kind: 'before'; text: string }
   | { kind: 'pretrained'; name: string; dataset: DatasetId; acc?: number; source: Source; label: string }
   | { kind: 'transfer'; name: string; from: DatasetId; to: string; copied: boolean[]; source: Source; label: string };
 
@@ -130,6 +132,8 @@ function freshWords(net: Network, copied: boolean[]): string {
 export interface ModelPanel {
   /** Loads a pretrained model as its Load button does. Resolves to null, or to what went wrong. */
   loadPretrained(id: string): Promise<string | null>;
+  /** Notes where the weights come from now; call the result once they have been put back. */
+  remember(): () => void;
 }
 
 export function mountModelPanel(): ModelPanel {
@@ -162,6 +166,8 @@ export function mountModelPanel(): ModelPanel {
     switch (o.kind) {
       case 'random':
         return `Random start (seed ${store.seed})`;
+      case 'before':
+        return `As it was before the tour. ${o.text}`;
       case 'pretrained': {
         // After a switch to another dataset (with kept weights) the accuracy belongs to the old one.
         const elsewhere = o.dataset !== store.dataset;
@@ -200,7 +206,7 @@ export function mountModelPanel(): ModelPanel {
     if (!store.valid) evalLine.textContent = 'Fix the architecture under Layers to evaluate.';
     else if (!d) evalLine.textContent = `Test accuracy here: waiting for ${store.info.name} to load…`;
     else if (!last) evalLine.textContent = 'Test accuracy here: evaluating…';
-    else evalLine.textContent = `Test accuracy here: ${pct(last.acc)} on ${int(d.testY.length)} test ${noun(store.info, d.testY.length)}${last.step === 0 ? ', before any training' : ''}`;
+    else evalLine.textContent = `Test accuracy here: ${pct(last.acc)} on ${int(d.testY.length)} test ${noun(store.info, d.testY.length)}${last.step === 0 ? `, before any ${prov.origin.kind === 'random' ? '' : 'further '}training` : ''}`;
   };
 
   /** Called after any rebuild the panel did not start: work out what is left of the origin. */
@@ -901,6 +907,14 @@ export function mountModelPanel(): ModelPanel {
       if (busy) return 'Another model is still loading.';
       await fromZoo(entry, 'load');
       return message?.error ? message.text : null;
+    },
+    remember() {
+      const text = provLine.textContent ?? '';
+      const known = prov.origin.kind === 'before' ? prov.origin.text : text;
+      return () => {
+        settle({ kind: 'before', text: known });
+        renderAll();
+      };
     },
   };
 }

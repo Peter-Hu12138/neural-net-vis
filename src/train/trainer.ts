@@ -269,6 +269,7 @@ export class Trainer {
       this.running = false; // nothing to train on
       return;
     }
+    // #region tour-train
     net.zeroGrad();
     let loss = 0;
     let correct = 0;
@@ -279,6 +280,7 @@ export class Trainer {
       loss += net.backward(y, false, this.frozen);
     }
     this.opt!.step(1 / n, this.frozen);
+    // #endregion
     this.weightsId++;
     this.step++;
     this.seen += n;

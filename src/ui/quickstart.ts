@@ -1,6 +1,7 @@
 import { play } from '../actions';
 import { noun, type DatasetId } from '../data/datasets';
 import { store } from '../store';
+import { openTour } from '../tour/route';
 import { $, clear, h, pct } from './dom';
 import type { ModelPanel } from './modelPanel';
 
@@ -118,7 +119,14 @@ export function mountStart(panel: ModelPanel): void {
     await loadTrained('mnist');
     draw.disabled = false;
   });
-  root.append(draw);
+  // A real link, so that its address can be copied and opened anywhere.
+  const tour = h('a', { class: 'btn btn-solid', id: 'start-tour', href: '#tour', title: 'The basics in seven steps, live on this page' }, 'Take the tour');
+  tour.addEventListener('click', (e) => {
+    if (e.ctrlKey || e.metaKey || e.shiftKey) return;
+    e.preventDefault();
+    void openTour();
+  });
+  root.append(tour, draw);
 
   // Sections stop below the sticky bar, whose height depends on how it wraps.
   new ResizeObserver(() => document.documentElement.style.setProperty('--bar-h', `${Math.round(bar.offsetHeight)}px`)).observe(bar);

@@ -180,6 +180,7 @@ export class ConvBlock {
     }
   }
 
+  // #region tour-conv
   forward(x: Float32Array): Float32Array {
     this.x = x;
     this.im2col(x);
@@ -193,6 +194,7 @@ export class ConvBlock {
     if (this.spec.pool) this.poolForward();
     return this.out;
   }
+  // #endregion
 
   private poolForward(): void {
     const { c: F, h: H, w: Wd } = this.zShape;
@@ -342,6 +344,7 @@ export class DenseBlock {
     this.dX = new Float32Array(n);
   }
 
+  // #region tour-forward
   forward(x: Float32Array): Float32Array {
     this.x = x;
     const n = this.inSize;
@@ -356,6 +359,7 @@ export class DenseBlock {
     activate(this.spec.act, this.z, this.a);
     return this.out;
   }
+  // #endregion
 
   /** Reads this.dOut (∂L/∂out); accumulates gW, gb; writes dX when needDx. */
   backward(needDx: boolean): void {
@@ -377,14 +381,16 @@ export class DenseBlock {
     const x = this.x;
     const dX = this.dX;
     if (needDx) dX.fill(0);
+    // #region tour-backward
     for (let j = 0; j < m; j++) {
-      const g = this.dZ[j];
+      const g = this.dZ[j]; // ∂L/∂z of unit j
       if (params) this.gb[j] += g;
       if (g === 0) continue;
       const o = j * n;
       if (params) for (let i = 0; i < n; i++) gW[o + i] += g * x[i];
       if (needDx) for (let i = 0; i < n; i++) dX[i] += W[o + i] * g;
     }
+    // #endregion
   }
 }
 

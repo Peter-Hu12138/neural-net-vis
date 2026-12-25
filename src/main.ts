@@ -1,3 +1,4 @@
+import './fonts.css';
 import './styles.css';
 import * as actions from './actions';
 import { client, loading, setDataset } from './actions';
@@ -16,7 +17,7 @@ import { mountInspector } from './ui/inspector';
 import { mountLogo } from './ui/logo';
 import { mountModelPanel } from './ui/modelPanel';
 import { mountNetworkView } from './ui/networkView';
-import { mountStart } from './ui/quickstart';
+import { loadTrained, mountStart } from './ui/quickstart';
 import { analysis } from './analysis/client';
 import { DEFAULT_N, embedCount } from './analysis/embed';
 import { mountAttribution } from './ui/attributionView';
@@ -24,6 +25,7 @@ import { mountDistributions } from './ui/distView';
 import { mountEmbedding } from './ui/embeddingView';
 import { mountUnits } from './ui/unitsView';
 import { mountValley } from './ui/valley';
+import { routeTour } from './tour/route';
 
 mountLogo();
 mountControls();
@@ -32,12 +34,12 @@ const models = mountModelPanel();
 mountStart(models);
 mountBuilder();
 mountNetworkView();
-mountDrawpad();
+const pad = mountDrawpad();
 mountBoundary();
 mountInspector();
 mountCharts();
 mountBackprop();
-mountValley($('valley'));
+const valley = mountValley($('valley'));
 mountDataPanel();
 mountDistributions();
 mountUnits();
@@ -104,6 +106,8 @@ store.on('data', dataFact);
 setDataset('mnist').catch((err: unknown) => {
   $('fact-data').textContent = `${store.info.name} failed to load: ${err instanceof Error ? err.message : String(err)}. Reload to retry.`;
 });
+
+routeTour({ pad, valley, digits: () => loadTrained('mnist'), remember: () => models.remember() });
 
 // Exposed for the browser tests and for poking around in the console.
 (window as unknown as { raster: unknown }).raster = { store, client, analysis, actions };

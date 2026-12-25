@@ -3,6 +3,7 @@ import type { Act } from './types';
 export const LEAKY_ALPHA = 0.1;
 
 /** a = f(z), elementwise. */
+// #region tour-activate
 export function activate(act: Act, z: Float32Array, a: Float32Array): void {
   const n = z.length;
   switch (act) {
@@ -23,6 +24,7 @@ export function activate(act: Act, z: Float32Array, a: Float32Array): void {
       break;
   }
 }
+// #endregion
 
 /**
  * dZ = dA ⊙ f'(z). Uses the stored activation `a` where that is cheaper.

@@ -20,7 +20,16 @@ import { hideTip, showTip } from './tip';
 
 // ── Shared view options (toggles above the plot) ─────────────────────────
 
-export const boundaryOpts = { showTest: true, discrete: false, adding: false, addClass: 0 };
+export const boundaryOpts = {
+  showTest: true,
+  discrete: false,
+  adding: false,
+  addClass: 0,
+  /** A straight line to compare with, drawn dashed: a·x₁ + b·x₂ + c = 0. */
+  guide: null as { a: number; b: number; c: number } | null,
+  /** Widest the 2-D plot gets, in CSS pixels. */
+  widest: 560,
+};
 const optListeners = new Set<() => void>();
 export function setBoundaryOpts(patch: Partial<typeof boundaryOpts>): void {
   Object.assign(boundaryOpts, patch);
@@ -602,6 +611,26 @@ export function srHint(text: string): HTMLElement {
   return h('p', { class: 'bd-sr', id: `bd-hint-${++hintId}` }, text);
 }
 
+/** A dashed straight line across the plot, on a pale band so it reads on any colour. */
+function guideLine(ctx: CanvasRenderingContext2D, l: { a: number; b: number; c: number }, r: number, X: (u: number) => number, Y: (v: number) => number, ink: string, band: string): void {
+  const m = Math.hypot(l.a, l.b) || 1;
+  // The point of the line nearest the middle, and far enough along it to leave the plot both ways.
+  const [u, v] = [(-l.a * l.c) / (m * m), (-l.b * l.c) / (m * m)];
+  const [du, dv] = [(-l.b / m) * 3 * r, (l.a / m) * 3 * r];
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(X(u - du), Y(v - dv));
+  ctx.lineTo(X(u + du), Y(v + dv));
+  ctx.strokeStyle = band;
+  ctx.lineWidth = 7;
+  ctx.stroke();
+  ctx.setLineDash([11, 7]);
+  ctx.strokeStyle = ink;
+  ctx.lineWidth = 3;
+  ctx.stroke();
+  ctx.restore();
+}
+
 export class PlaneCanvas {
   readonly canvas: HTMLCanvasElement;
   /** How to use the plot from the keyboard; the view puts it in the page next to the canvas. */
@@ -671,6 +700,7 @@ export class PlaneCanvas {
     ctx.rect(rect.x - 6, rect.y - 6, rect.w + 12, rect.h + 12);
     ctx.clip();
     drawMarkers(ctx, this.markers, X, Y, rad);
+    if (boundaryOpts.guide) guideLine(ctx, boundaryOpts.guide, r, X, Y, p.ink, p.surface);
     const pr = this.host.probe();
     this.canvas.dataset.probeOn = pr ? (pr.on ? '1' : '0') : '';
     if (pr) probeCross(ctx, X(pr.u), Y(pr.v), this.small ? 5 : 6.5, p.accent, p.surface, !pr.on);
@@ -840,7 +870,7 @@ export function create2D(): View {
       }
     }
     if (draw || fresh) {
-      const w = Math.min(560, box.clientWidth || 560);
+      const w = Math.min(boundaryOpts.widest, box.clientWidth || 560);
       plane.draw(w);
       if (field) {
         plane.canvas.setAttribute(

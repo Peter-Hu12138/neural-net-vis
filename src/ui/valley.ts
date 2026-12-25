@@ -66,6 +66,20 @@ export interface Valley {
   /** Moves the weight to a value, as a drag would. */
   moveTo(value: number): Promise<void>;
   setRate(which: Pace): void;
+  /** Steps downhill until the floor is reached, as "Walk down" does. */
+  walk(): Promise<void>;
+  /** One step against the slope. `past`: it went beyond the lowest point of the curve. */
+  step(): Promise<{ past: boolean }>;
+  /** The weight's present value. */
+  value(): number;
+  /** Compares every slope of a small network (a sample of a large one) with a measured one. */
+  check(): Promise<{ checked: number; places: number }>;
+  /** Draws the curve up to this high, and no higher than wide. Null: the usual flat plot. */
+  setTall(px: number | null): void;
+  /** The loss at the weight's present value (NaN until measured). */
+  loss(): number;
+  /** What came of the last move, in words. */
+  report(): string;
 }
 
 type Pace = 'crawl' | 'walk' | 'leap';
@@ -346,6 +360,8 @@ export function mountValley(root: HTMLElement): Valley {
   }
 
   // ── Drawing ──
+  /** A height for the plot instead of the usual flat one. */
+  let tall: number | null = null;
   let plot = { x: 0, y: 0, w: 1, h: 1, low: 0, top: 1 };
   const X = (w: number) => plot.x + ((w + range) / (2 * range)) * plot.w;
   const Y = (l: number) => plot.y + (1 - (l - plot.low) / (plot.top - plot.low)) * plot.h;
@@ -354,7 +370,7 @@ export function mountValley(root: HTMLElement): Valley {
     if (!visible) return;
     const p = palette();
     const W = Math.max(260, box.clientWidth);
-    const H = Math.round(Math.max(220, Math.min(340, W * 0.52)));
+    const H = Math.round(tall ? Math.max(220, Math.min(tall, W)) : Math.max(220, Math.min(340, W * 0.52)));
     const ctx = fitCanvas(canvas, W, H);
     ctx.clearRect(0, 0, W, H);
     const guess = Math.log(store.classes);
@@ -541,6 +557,8 @@ export function mountValley(root: HTMLElement): Valley {
   };
 
   // ── Words ──
+  /** Agreement in decimal places: the last one in which the two could differ by less than half. */
+  const agreement = () => Math.max(0, Math.floor(-Math.log10(2 * Math.max(largestDifference(checks), 1e-9))));
   const renderVerdict = () => {
     drawScatter();
     const total = store.net.paramCount;
@@ -553,8 +571,7 @@ export function mountValley(root: HTMLElement): Valley {
       return;
     }
     const worst = largestDifference(checks);
-    // Agreement in decimal places: the last one in which the two could differ by less than half.
-    const places = Math.max(0, Math.floor(-Math.log10(2 * Math.max(worst, 1e-9))));
+    const places = agreement();
     verdict.replaceChildren(
       h('b', null, checks.length === total ? `All ${int(total)} slopes` : `${int(checks.length)} of ${int(total)} slopes, picked at random,`),
       ` agree to ${places} decimal places. Largest difference: `,
@@ -684,13 +701,17 @@ export function mountValley(root: HTMLElement): Valley {
         : `${s}, and ${Math.round(100 * down)}% of the way down: ${change}.${chosen === 0 ? ' A small rate gets there, slowly.' : chosen === 2 ? ' A large rate leaps from wall to wall.' : ''}`;
   };
 
-  step.addEventListener('click', async () => {
+  const stepOnce = async () => {
     say.textContent = '';
     const start = here.loss;
+    const bottom = floorOf(values, losses).w;
+    const before = value();
     await oneStep();
     say.textContent = here.loss > start ? `The loss went up, ${sig(start)} → ${sig(here.loss)}: the step was too long and landed on the far wall.` : `Loss ${sig(start)} → ${sig(here.loss)}.`;
-  });
-  walk.addEventListener('click', async () => {
+    return { past: (before - bottom) * (value() - bottom) < 0 };
+  };
+  step.addEventListener('click', () => void stepOnce());
+  const walkDown = async () => {
     if (walking) {
       walking = 0;
       return;
@@ -710,7 +731,8 @@ export function mountValley(root: HTMLElement): Valley {
     sync();
     if (steps) report(start, steps);
     else say.textContent = 'It is at the floor already. Set the weight to 0 or drag it away first.';
-  });
+  };
+  walk.addEventListener('click', () => void walkDown());
   const move = async (to: number) => {
     trail = [];
     say.textContent = '';
@@ -863,5 +885,18 @@ export function mountValley(root: HTMLElement): Valley {
       renderRates();
       sync();
     },
+    walk: walkDown,
+    step: stepOnce,
+    value,
+    check: async () => {
+      if (visible && batch) await run('curve', checking());
+      return { checked: checks.length, places: agreement() };
+    },
+    setTall: (px) => {
+      tall = px;
+      draw();
+    },
+    loss: () => here.loss,
+    report: () => say.textContent ?? '',
   };
 }
