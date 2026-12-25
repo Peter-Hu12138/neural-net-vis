@@ -208,7 +208,7 @@ const planeOf = (d: Data): Plane => {
 const planeText = (p: Plane) => (p.dims === 2 ? 'the input plane' : `the slice ${axisName(slice.axis)} = ${fixed(p.fixedAt[slice.axis] ?? 0, 2)}`);
 
 /** Activations whose values can be negative get a diverging map (red positive, blue negative). */
-const signedAct = (kind: UnitKind, act: Act) => kind === 'output' || act === 'tanh' || act === 'linear' || act === 'leaky';
+const signedAct = (kind: UnitKind, act: Act) => kind === 'output' || (act !== 'relu' && act !== 'sigmoid');
 
 /** What one unit of a layer is called: filters in conv layers, outputs in the output layer, units otherwise. */
 const nounOf = (kind: UnitKind) => (kind === 'conv' ? 'filter' : kind === 'output' ? 'output' : 'unit');

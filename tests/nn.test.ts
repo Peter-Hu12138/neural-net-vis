@@ -20,6 +20,8 @@ function gradCheck(spec: LayerSpec[], seed = 1): { params: number; input: number
   net.zeroGrad();
   net.forward(x);
   net.backward(label, true);
+  // A layer without any slope would agree with whatever is measured.
+  for (const b of net.blocks) expect(b.gW.some((g) => g !== 0)).toBe(true);
   const inputGrad = net.blocks[0].dX.slice();
   const eps = 1e-2;
   const lossAt = () => {

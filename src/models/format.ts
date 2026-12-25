@@ -1,7 +1,7 @@
 import { DATASETS, type DatasetId, type DatasetInfo } from '../data/datasets';
 import { featureCatalog, type FeatureId } from '../data/features';
 import { Network, describe } from '../nn/network';
-import { isImage, type Arch, type LayerSpec, type Shape } from '../nn/types';
+import { ACTIVATIONS, isImage, type Arch, type LayerSpec, type Shape } from '../nn/types';
 
 /**
  * A saved model: architecture, weights and where they came from. JSON with base64-encoded
@@ -71,7 +71,7 @@ const isShape = (s: unknown): s is Shape =>
 const isLayer = (l: unknown): l is LayerSpec => {
   const x = l as LayerSpec;
   if (!x || typeof x !== 'object') return false;
-  const actOk = ['relu', 'leaky', 'tanh', 'sigmoid', 'linear'].includes(x.act);
+  const actOk = ACTIVATIONS.some((a) => a.id === x.act);
   if (x.kind === 'conv') return actOk && Number.isInteger(x.filters) && x.filters > 0 && (x.kernel === 3 || x.kernel === 5) && typeof x.pool === 'boolean';
   if (x.kind === 'dense') return actOk && Number.isInteger(x.units) && x.units > 0;
   return false;
