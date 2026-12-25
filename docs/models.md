@@ -151,6 +151,19 @@ The five conditions, each as it can be done on the page:
 | Fashion-MNIST → MNIST | 1,000 | 28.9 s | 12.1 s | 13.4 s | 18.2 s | 14.2 s |
 | Fashion-MNIST → MNIST | 200 | 28.2 s | 12.5 s | 13.2 s | 17.6 s | 12.5 s |
 
+### Repeat it on the page
+
+Three runs, two minutes with the clicks:
+
+1. Choose **Fashion-MNIST** and train on **1,000** images. Press ▶ and pause at epoch 20.
+2. Under **Pretrained**, press **Transfer** beside MNIST small CNN, then **Unfreeze Dense 3**. Train
+   to epoch 20 again.
+3. The control: press **Reset**, freeze Conv 1 and Conv 2 under **Layers**, and train to epoch 20.
+
+One such round gave 82.0% after 35 s, 82.3% after 17 s and 81.0% after 16 s, measured on the page's
+2,000 test images. Runs differ by a point or two, which is why the tables have three seeds. The speed
+shows at once: with the convolutions frozen, the bar counts twice as many images per second.
+
 ### What the numbers say
 
 1. **Freezing every copied layer costs a lot.** With only the new output layer learning, accuracy

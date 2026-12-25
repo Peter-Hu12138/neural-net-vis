@@ -4,16 +4,16 @@ Raster is checked at two levels:
 
 | Level | Tool | Command | What it covers |
 | --- | --- | --- | --- |
-| Unit | Vitest (Node) | `npm test` | Engine maths on grey, colour and feature inputs, freezing, model files and the zoo, datasets and features, decision-boundary geometry, trainer and analysis protocols, statistics, every analysis job, preprocessing, bundled data, formatting |
+| Unit | Vitest (Node) | `npm test` | Engine maths on grey, colour and feature inputs, freezing, model files and the zoo, datasets and features, decision-boundary geometry, trainer and analysis protocols, statistics, every analysis job, preprocessing, bundled data, formatting, and what the guided tour claims |
 | Browser | Playwright + Chromium | `npm run test:e2e` | Every user-facing feature, run against the production build, with screenshots |
 | Adversarial review | Independent reviewer agents | sections 4 and 7 | The analysis views (08–11), then the datasets release: maths, behaviour, integration, design and code, each finding backed by a reproduction |
 
-Both suites were last run after the datasets release's review fixes: **353/353 unit tests** and **122/122 browser tests** pass.
+Both suites run on GitHub for every push ([`check.yml`](../.github/workflows/check.yml)). At the time of writing **410 of 410 unit tests** and **154 of 154 browser tests** pass.
 
 ```bash
 npm install
-npm test            # unit tests, ~20 s
-npm run test:e2e    # builds, serves dist/ on :4173, runs Chromium, ~13 min
+npm test            # unit tests, under a minute
+npm run test:e2e    # builds, serves dist/ on :4173, runs Chromium, ~20 min in one process
 npm run typecheck   # strict TypeScript over src/, tests/ and e2e/
 ```
 
@@ -35,6 +35,9 @@ The check reports the relative error ‖g_num − g_ana‖ / ‖g_num‖ + ‖g_
 | conv + pool → dense, for ReLU and Leaky ReLU (kinks allowed) | < 5 % |
 | dense → dense (tanh, sigmoid) | < 2 % |
 
+Every layer must have at least one slope that is not zero: a layer that does nothing would agree with
+anything that is measured. Section 8.2 repeats the comparison on every single weight, as the page does.
+
 The same file also checks:
 
 - Shape propagation through pooling and flattening (`28×28×1 → 14×14×8 → 7×7×16 → 32 → 10`) and parameter counts.
@@ -43,6 +46,7 @@ The same file also checks:
 - The same seed builds identical weights; a different seed does not.
 - Weights round-trip between two network copies (this is what the worker and the page do).
 - Softmax outputs sum to 1 and the parameter count matches the builder's.
+- The loss, computed from the scores, is −log p of the softmax, and stays exact where p rounds to 0 or 1.
 
 ### 1.2 Trainer protocol: `tests/trainer.test.ts`
 
@@ -646,3 +650,72 @@ The low findings were fixed too. They covered:
 - one vocabulary for freezing (Freeze and Unfreeze);
 - consistent precision;
 - assorted wording.
+
+## 8. The guided tour and the first minute
+
+The tour makes claims: no line gets XOR, six bent units do, 60 examples are learnt by heart. Every visitor sees another random start, so a claim that holds only most of the time would be a lie to some of them. The claims are therefore tested over many starts, the loss curve and the live gradient check on their own, and the way in as a visitor takes it.
+
+### 8.1 What the tour says: `tests/tour.test.ts` (20 tests)
+
+The scenes of `src/tour/scenes.ts` are trained as on the page, from 16 random starts each:
+
+| Step | Claim | Every start must |
+| --- | --- | --- |
+| Cover | Two spirals come apart. | get 97% of the new points right |
+| 1 | One line separates two clouds. | get 98% right within ten seconds at the page's pace |
+| 2 | No straight line gets XOR. | never beat the best line there is (212 of the 300 new points), looked at three times during the training |
+| 3 | Six bent units do. | get 96% right |
+| 3 | Without the bend, two layers are one line. | stay at or below the best line, and answer like the one-layer network whose weights are W₂W₁ |
+| 5 | 60 examples are learnt by heart, 600 are not. | do at least 12 points worse on new points with 60 examples, and less than 4 points worse with 600 |
+
+"The best line there is" has a test of its own: on 60 random sets of points it must do as well as an exhaustive search through the lines between every two points. The code shown in a step must be the file's own lines, found by markers in the source.
+
+### 8.2 One weight, its loss and its slope: `tests/valley.test.ts` (14 tests)
+
+- Backpropagation against measurement on every weight, not a sample. Dense networks agree to better than 0.00001. In a network with max-pooling 95% of the slopes agree to 0.0001; the others sit where a nudge changes the winner of a window.
+- A gradient that is off by a tenth is noticed.
+- Over 30 random starts, the trained weight lies on the floor of its curve, and setting it to 0 raises the loss by at least 0.2.
+- Over the same starts, the middle rate walks nine tenths of the way down in eight steps, a tenth of it is still well up the slope, and ten times as much lands beyond the floor at once.
+
+### 8.3 Smaller parts
+
+- `tests/logo.test.ts` (8 tests): the network behind the wordmark learns its letters, draws them at any resolution, and rests while nobody can see it.
+- `tests/sketches.test.ts` (6 tests): the digits the pad draws by itself are read as what they are.
+- `tests/site.test.ts` (3 tests): link previews name full addresses, and their picture has the size they announce.
+- `tests/review3-training.test.ts` (3 new tests): measuring the test set takes a quarter of the training time at most, however few the examples. They run on a clock that the network itself moves, so they do not depend on the machine.
+
+### 8.4 In the browser
+
+- `e2e/tour.spec.ts` (17 tests): every step's claim on the running page; the keyboard, the addresses, Back and Forward; the reader's own network comes back afterwards; every step fits 1280 × 720, 1440 × 900 and 1920 × 1080 without scrolling; phone; reduced motion.
+- `e2e/start.spec.ts` (8 tests): the page asks no other server for anything; "Draw a digit" and `#draw` lead to a pad that reads digits, with and without workers; a failed download says so and can be tried again.
+- `e2e/valley.spec.ts` (7 tests): wiping a weight breaks the live network and following its slope mends it; all slopes agree; the dot can be dragged and moved with the keyboard.
+
+### 8.5 The first seconds
+
+Lighthouse scores for performance, on the production build served with compression:
+
+| | Before | After |
+| --- | ---: | ---: |
+| Lab, desktop | 75 | 100 |
+| Lab, phone | 46 | 85 |
+| Tour, desktop | 89 | 100 |
+| Tour, phone | 69 | 77 |
+
+On the phone the page was blocked for 0.6 s instead of 2.7 s, and the layout hardly moves any more (a shift of 0.01 instead of 0.78). Three things made the difference:
+
+- The network that draws the wordmark learnt on the page's own thread. It now has a worker, and is finished sooner too.
+- The sections are built one at a time, with a pause for the browser after each, and shown together. Frames keep the place of pictures that are still loading.
+- The image sheets are decoded away from the page's thread and read in bands.
+
+The last measurement gives 100 for accessibility on both pages.
+
+### 8.6 What went wrong, and the fix
+
+| Found by | Problem | Fix |
+| --- | --- | --- |
+| The live gradient check | On a very confident network 56 of 189 slopes disagreed. The gradients were right and the loss was wrong: it cut probabilities off at 10⁻¹², so it went flat where training still saw a slope. | The loss is computed from the scores (log-sum-exp). |
+| Opening a link into the tour | It took 12 s. A CPU profile showed one small number being computed: the accuracy of a convolutional network over thousands of images, on the page's thread. | The tour measures accuracy on points only. The link opens in under 1 s. |
+| GitHub's test machine, slower than the ones used so far | A trained network was still downloading for step 6 when the reader went back to step 5. It arrived late and replaced step 5's data. | What the reader did last wins: a download that has been overtaken is dropped. The test holds the download back to provoke it. |
+| Repeating the [transfer experiment](models.md#repeat-it-on-the-page) by hand on the page | Three runs of 20 epochs on 1,000 images took 157, 141 and 145 s. Four fifths of that went into measuring the test set, five times per epoch, so the time saved by freezing did not show. | After a measurement, training goes on for at least three times as long. The same runs take 35, 17 and 16 s. |
+| Reading the start-up code | A click on "Take the tour" in the first moments met a page that was not ready and did nothing. | The buttons are links with addresses, which are followed as soon as the page is ready. |
+| Trying out a new activation function | The gradient test passed although the function was missing: all slopes were zero, on both sides. | Every layer must have a slope that is not zero. |
