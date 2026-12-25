@@ -87,6 +87,37 @@ test('the address of the pad opens it with a network that reads digits', async (
   await expect(page.locator('.pred-digit')).toHaveText('3');
 });
 
+test('typed into an open page, the address of the pad works too; Back leaves the reader’s network alone', async ({ page }) => {
+  const go = (hash: string) => page.evaluate((h) => void (location.hash = h), hash);
+  const dataset = () => page.evaluate(() => (window as any).raster.store.dataset);
+  const from = page.locator('#model-provenance');
+  await page.goto('/');
+  await expect(page.locator('#guess')).toBeVisible();
+  await go('#draw');
+  await expect(from).toContainText('MNIST small CNN, pretrained');
+  // Out of the tour, as in a demonstration that jumps from place to place.
+  await go('#tour-2');
+  await expect(page.locator('#tour-title')).toHaveText('No line will do');
+  await expect.poll(dataset).toBe('xor');
+  await go('#draw');
+  await expect(page.locator('#tour-title')).toHaveCount(0);
+  await expect(from).toContainText('MNIST small CNN, pretrained');
+  await drawThree(page);
+  await expect(page.locator('.pred-digit')).toHaveText('3');
+  // The reader's own choice of data survives a visit to the tour and the way back.
+  await page.locator('#datasets').getByRole('button', { name: 'Spiral' }).click();
+  await expect.poll(dataset).toBe('spiral');
+  await go('#tour-1');
+  await expect(page.locator('#tour-title')).toBeVisible();
+  await expect.poll(dataset).not.toBe('spiral');
+  await page.goBack();
+  await expect(page.locator('#tour-title')).toHaveCount(0);
+  await expect.poll(dataset).toBe('spiral');
+  await page.waitForTimeout(1500);
+  expect(await dataset()).toBe('spiral');
+  expect(new URL(page.url()).hash).toBe('#draw');
+});
+
 test('an untrained network says that it guesses, and offers two ways out', async ({ page }) => {
   await page.goto('/');
   await expect(page.locator('#guess')).toBeVisible();

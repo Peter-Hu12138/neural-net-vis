@@ -108,7 +108,7 @@ export function guessNotice(): HTMLElement {
  * Goes to the pad with a network that reads digits. One that already does stays; anything else
  * makes way for the trained one.
  */
-async function drawDigits(atOnce = false): Promise<void> {
+export async function drawDigits(atOnce = false): Promise<void> {
   goTo('draw', atOnce);
   const last = store.evals[store.evals.length - 1];
   if (store.dataset !== 'mnist' || !last || last.acc < 0.9) await loadTrained('mnist');
@@ -133,5 +133,4 @@ export function mountStart(panel: ModelPanel): void {
     });
   follow('start-tour', () => void openTour());
   follow('start-draw', () => void drawDigits());
-  if (location.hash === '#draw') void drawDigits(true);
 }

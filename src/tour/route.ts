@@ -1,8 +1,9 @@
 import type { Lab } from './steps';
 
 /**
- * The tour's addresses: #tour is its cover, #tour-3 its third step. The tour itself is loaded on
- * the way in. Everything works without the address too: a page inside a frame may not change it.
+ * The page's addresses. #tour is the cover of the tour, #tour-3 its third step, and #draw the
+ * drawing pad with a network that reads digits. The tour itself is loaded on the way in. Everything
+ * works without the address too: a page inside a frame may not change it.
  */
 
 const ADDRESS = /^#tour(?:-([1-7]))?$/;
@@ -29,13 +30,21 @@ export async function openTour(step = 0): Promise<boolean> {
   }
 }
 
-export function routeTour(l: Lab): void {
+export function followAddress(l: Lab, openPad: () => void): void {
   lab = l;
-  const follow = async () => {
+  const follow = async (opening = false) => {
     const step = stepIn(location.hash);
-    if (step !== null) await openTour(step);
-    else if (tour) (await tour).leave({ silent: true });
+    if (step !== null) return void (await openTour(step));
+    if (tour) (await tour).leave({ silent: true });
+    // Back and Forward find the address marked: then the network that is on the page stays.
+    if (location.hash !== '#draw' || (!opening && history.state?.pad)) return;
+    try {
+      history.replaceState({ pad: true }, '');
+    } catch {
+      // Not in this frame.
+    }
+    openPad();
   };
   window.addEventListener('hashchange', () => void follow());
-  if (stepIn(location.hash) !== null) void follow();
+  void follow(true);
 }

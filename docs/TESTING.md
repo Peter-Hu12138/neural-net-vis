@@ -8,7 +8,7 @@ Raster is checked at two levels:
 | Browser | Playwright + Chromium | `npm run test:e2e` | Every user-facing feature, run against the production build, with screenshots |
 | Adversarial review | Independent reviewer agents | sections 4 and 7 | The analysis views (08–11), then the datasets release: maths, behaviour, integration, design and code, each finding backed by a reproduction |
 
-Both suites run on GitHub for every push ([`check.yml`](../.github/workflows/check.yml)). At the time of writing **410 of 410 unit tests** and **154 of 154 browser tests** pass.
+Both suites run on GitHub for every push ([`check.yml`](../.github/workflows/check.yml)). At the time of writing **410 of 410 unit tests** and **155 of 155 browser tests** pass.
 
 ```bash
 npm install
@@ -687,7 +687,7 @@ The scenes of `src/tour/scenes.ts` are trained as on the page, from 16 random st
 ### 8.4 In the browser
 
 - `e2e/tour.spec.ts` (17 tests): every step's claim on the running page; the keyboard, the addresses, Back and Forward; the reader's own network comes back afterwards; every step fits 1280 × 720, 1440 × 900 and 1920 × 1080 without scrolling; phone; reduced motion.
-- `e2e/start.spec.ts` (8 tests): the page asks no other server for anything; "Draw a digit" and `#draw` lead to a pad that reads digits, with and without workers; a failed download says so and can be tried again.
+- `e2e/start.spec.ts` (9 tests): the page asks no other server for anything; "Draw a digit" and `#draw` lead to a pad that reads digits, with and without workers, also when the address is typed into an open page; Back never replaces the reader's network; a failed download says so and can be tried again.
 - `e2e/valley.spec.ts` (7 tests): wiping a weight breaks the live network and following its slope mends it; all slopes agree; the dot can be dragged and moved with the keyboard.
 
 ### 8.5 The first seconds
