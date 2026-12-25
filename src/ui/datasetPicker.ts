@@ -439,6 +439,7 @@ export function mountDatasetPicker(): void {
       status.textContent = loading.done === 0 ? `Loading ${info.name}…` : `Loading ${info.name} · ${loading.done} of ${loading.total} files`;
     } else if (!store.data) status.textContent = `Preparing ${info.name}…`;
     else status.textContent = '';
+    status.classList.toggle('is-error', !!error);
     status.hidden = !status.textContent;
     if (!shownInfo) describe(null);
   };

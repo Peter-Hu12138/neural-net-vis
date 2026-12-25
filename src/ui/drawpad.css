@@ -49,16 +49,19 @@
   gap: 6px;
 }
 
+/* 150 px each, or what the column has: both pictures shrink with it and stay square. */
 .dp-figs {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 8px;
   min-width: 0;
 }
 
 .dp-figs figure {
+  flex: 0 1 150px;
   margin: 0;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 4px;
   min-width: 0;
 }
@@ -69,12 +72,13 @@
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--muted);
-  white-space: nowrap;
 }
 
 .dp-orig,
 .dp-input {
   display: block;
+  max-width: 100%;
+  height: auto !important;
   border: 1px solid var(--hair);
   background: var(--surface);
 }
@@ -85,6 +89,7 @@
 }
 
 .dp-arrow {
+  align-self: center;
   font: 600 18px var(--mono);
   color: var(--muted);
 }

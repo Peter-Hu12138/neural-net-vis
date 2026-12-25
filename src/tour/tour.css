@@ -350,6 +350,10 @@
   display: none;
 }
 
+.is-touring .grid {
+  grid-template-rows: none;
+}
+
 /* On stage, a section is its plot: explanations and settings wait in the lab. */
 .is-touring .sec-note,
 .is-touring .bd-lead,

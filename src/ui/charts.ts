@@ -363,7 +363,7 @@ export function mountCharts(): void {
     let size: number;
     let swatch = 0;
     if (glyphs) {
-      size = Math.min(260, Math.max(200, avail));
+      size = Math.min(340, Math.max(200, avail)); // the styles give it 260, or 340 in a wide section
       left = top = 22;
     } else if (rotated) {
       ctx0.font = `500 10px ${MONO}`;

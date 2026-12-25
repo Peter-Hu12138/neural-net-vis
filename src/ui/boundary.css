@@ -2,7 +2,7 @@
 
 /* On wide screens the boundary plot gets the room of section 02's image maps: point networks are
    small, so 02 narrows and 03 widens while a point dataset is shown. */
-@media (min-width: 1320px) {
+@media (min-width: 1260px) {
   .grid:has(#boundary:not([hidden])) > .sec-net {
     grid-column: 4 / span 4;
   }

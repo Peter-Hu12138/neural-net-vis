@@ -150,7 +150,7 @@ export function mountDrawpad(): Drawpad {
   const origCanvas = h('canvas', { class: 'dp-orig', role: 'img', 'aria-label': 'The original image' }) as HTMLCanvasElement;
   const inputCanvas = h('canvas', { class: 'dp-input', role: 'img', 'aria-label': 'The network input, pixel for pixel' }) as HTMLCanvasElement;
   const origCap = h('figcaption', null, 'Original');
-  const inputCap = h('figcaption', null, 'Network input');
+  const inputCap = h('figcaption', null, 'Input');
   const photoCaption = h('p', { class: 'dp-photo-caption' });
   const range = (id: string, label: string, min: number, max: number, step: number, show: (v: number) => string) => {
     const input = h('input', { type: 'range', id, class: 'ds-range', min: String(min), max: String(max), step: String(step) }) as HTMLInputElement;
@@ -237,7 +237,7 @@ export function mountDrawpad(): Drawpad {
     addPick.append(h('div', { class: 'dp-add-row' }, sel, addBtn));
   };
 
-  root.append(h('div', { class: 'draw' }, modeWrap, drawPanel, photoPanel, guessNotice(), prediction, addTrain));
+  root.append(h('div', { class: 'draw' }, modeWrap, drawPanel, photoPanel, h('div', { class: 'draw-out' }, guessNotice(), prediction, addTrain)));
 
   // ── Visibility: no work while the section is off screen ──
   let onScreen = true;
@@ -511,7 +511,7 @@ export function mountDrawpad(): Drawpad {
     const shape = store.input;
     paintSample(inputCanvas, photoX ?? blank(), shape, VIEW);
     inputCanvas.setAttribute('aria-label', `The network input, ${shape.w}×${shape.h} ${shape.c === 3 ? 'colour' : 'grey'} pixels, shown enlarged`);
-    inputCap.textContent = `Network input · ${shape.w}×${shape.h}`;
+    inputCap.textContent = `Input · ${shape.w}×${shape.h}`;
   };
 
   const photoCaptionText = () => {

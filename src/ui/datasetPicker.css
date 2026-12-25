@@ -129,13 +129,14 @@
 .dsp-row {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px 40px;
+  gap: 22px 40px;
   align-items: start;
   /* Two lines about the data and one while it loads: the page below stays where it is. */
   min-height: 58px;
 }
 
 .dsp-about-col {
+  position: relative;
   flex: 1 1 380px;
   min-width: 0;
   display: grid;
@@ -163,8 +164,15 @@
 
 .dsp-status {
   margin: 0;
-  font: 500 12.5px var(--mono);
+  font: 500 12.5px/1.4 var(--mono);
   color: var(--ink);
+}
+
+/* Lies in the gap below the text, so that nothing moves when it comes and goes. */
+.dsp-status:not(.is-error) {
+  position: absolute;
+  top: calc(100% + 2px);
+  white-space: nowrap;
 }
 
 .dsp-train {

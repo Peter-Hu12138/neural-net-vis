@@ -218,8 +218,20 @@ select {
   font-size: 13px;
 }
 
+/* Every fact has room for its longest text from the start: if one of them wrapped only when its
+   text arrives, the whole page would jump down a line. */
+@media (min-width: 721px) {
+  #fact-data,
+  #fact-logo {
+    min-width: 41ch;
+  }
+  #fact-engine {
+    min-width: 22ch;
+  }
+}
+
 @media (max-width: 720px) {
-  /* Two facts are enough here. Each keeps room for its longest text, so that nothing below jumps. */
+  /* Two facts are enough here, each with room for two lines. */
   .facts {
     gap: 4px 40px;
   }
@@ -282,6 +294,19 @@ select {
   align-items: end;
 }
 
+/* Small laptops: a little tighter, the bar stays one line, with room for longer numbers. */
+@media (min-width: 1260px) and (max-width: 1319px) {
+  .bar {
+    column-gap: 20px;
+  }
+  .bar-stats {
+    gap: 16px;
+  }
+  .bar-hyper {
+    gap: 10px 14px;
+  }
+}
+
 /* ── Dataset strip (filled in by src/ui/datasetPicker.ts) ── */
 
 .datasets {
@@ -306,20 +331,24 @@ select {
   scroll-margin-top: calc(var(--bar-h, 80px) + 16px);
 }
 
-@media (min-width: 1320px) {
+/* Architecture is much the tallest, so two rows of other sections lie beside it. */
+@media (min-width: 900px) {
+  .grid { grid-template-rows: auto 1fr; }
+  .sec-arch { grid-column: 1 / span 4; grid-row: 1 / span 2; }
+  .sec-net,
+  .sec-draw { grid-column: 5 / span 8; }
+}
+
+@media (min-width: 1260px) {
   .sec-arch { grid-column: 1 / span 3; }
   .sec-net { grid-column: 4 / span 6; }
   .sec-draw { grid-column: 10 / span 3; }
-  .sec-weights { grid-column: 1 / span 7; }
-  .sec-curves { grid-column: 8 / span 5; }
+  .sec-weights { grid-column: 4 / span 9; }
 }
 
-@media (min-width: 900px) and (max-width: 1319px) {
-  .sec-arch { grid-column: 1 / span 4; }
-  .sec-net { grid-column: 5 / span 8; }
-  .sec-draw { grid-column: 1 / span 5; }
-  .sec-curves { grid-column: 6 / span 7; }
-}
+/* These two arrange themselves by their own width, not the window's. */
+.sec-draw,
+.sec-curves { container-type: inline-size; }
 
 .sec-head {
   display: flex;
@@ -625,8 +654,18 @@ select {
 
 .layer-fields {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(80px, 1fr));
   gap: 8px 12px;
+}
+
+.layer-fields .check {
+  white-space: nowrap;
+}
+
+/* Room for the longest name, “Leaky ReLU”, where the columns are narrow. */
+.layer-fields .select select {
+  padding-right: 13px;
+  font-size: 13px;
 }
 
 .layer-shape {
@@ -765,15 +804,29 @@ select {
 }
 
 .probe-caption {
+  min-width: 27ch; /* the longest one: whether it wraps does not depend on the text */
   font: 500 12px var(--mono);
   color: var(--muted);
 }
 
 /* ── 03 Draw ──────────────────────────────────────────── */
 
-.draw {
+.draw,
+.draw-out {
   display: grid;
   gap: 16px;
+  align-content: start;
+}
+
+@container (min-width: 600px) {
+  /* The pad or photo on the left; what the network makes of it on the right. */
+  .draw {
+    grid-template-columns: minmax(0, 340px) minmax(0, 1fr);
+    column-gap: var(--gap);
+  }
+  .dp-modes {
+    grid-column: 1 / -1;
+  }
 }
 
 .pad-wrap {
@@ -902,6 +955,16 @@ select {
   border-top: 1px solid var(--hair);
 }
 
+/* The ten digits stay in one row, however narrow the section. */
+.add-train .chips {
+  display: grid;
+  grid-template-columns: repeat(10, minmax(0, 28px));
+}
+
+.add-train .chip {
+  width: 100%;
+}
+
 /* ── 04 Weights ───────────────────────────────────────── */
 
 .insp-head {
@@ -968,6 +1031,27 @@ select {
   min-width: 0;
 }
 
+@container (min-width: 640px) {
+  .charts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 24px var(--gap);
+  }
+  .charts > :nth-child(3) {
+    grid-column: 1 / -1;
+  }
+}
+
+/* The two curves share one time axis, one above the other; the matrix beside them is larger. */
+@container (min-width: 1000px) {
+  .charts > :nth-child(-n + 2) {
+    grid-column: 1;
+  }
+  .charts > :nth-child(3) {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+  }
+}
+
 .chart-head {
   display: flex;
   justify-content: space-between;
@@ -1002,6 +1086,13 @@ select {
   grid-template-columns: minmax(0, 260px) minmax(0, 1fr);
   gap: 16px;
   align-items: start;
+}
+
+@container (min-width: 1000px) {
+  .confusion-wrap {
+    grid-template-columns: minmax(0, 340px) minmax(0, 1fr);
+    gap: 24px;
+  }
 }
 
 @media (max-width: 520px) {
