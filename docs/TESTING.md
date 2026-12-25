@@ -206,7 +206,7 @@ The app exposes `window.raster = { store, client }` so tests can read training s
 
 Opens the page, waits for the MNIST sprites, and checks:
 
-- The title is "Raster Net Lab".
+- The title is "Raster: see how a neural network learns".
 - The engine reports "In-browser, Web Worker".
 - All seven sections are present.
 - The untrained model's first evaluation is near chance (< 30 %).

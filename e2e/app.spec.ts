@@ -69,7 +69,7 @@ async function drawSeven(page: Page) {
 
 test('loads MNIST, starts the worker and renders all seven sections', async ({ page }) => {
   await open(page);
-  await expect(page).toHaveTitle('Raster Net Lab');
+  await expect(page).toHaveTitle('Raster: see how a neural network learns');
   await expect(page.locator('#fact-engine')).toHaveText('In-browser, Web Worker');
   for (const name of ['Architecture', 'Network', 'Draw', 'Weights', 'Training', 'Backpropagation', 'Data']) {
     await expect(page.getByRole('heading', { level: 2, name })).toBeVisible();

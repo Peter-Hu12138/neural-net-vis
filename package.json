@@ -2,7 +2,7 @@
   "name": "raster-net-lab",
   "private": true,
   "version": "0.1.0",
-  "description": "Interactive neural network builder and visualizer for MNIST, in Swiss style.",
+  "description": "See how a neural network learns: a guided tour and a lab in the browser, on an engine written from scratch.",
   "type": "module",
   "scripts": {
     "dev": "vite",
