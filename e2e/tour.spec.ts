@@ -312,6 +312,20 @@ for (const [w, h] of [[1280, 720], [1440, 900], [1920, 1080]] as const) {
   });
 }
 
+test('on a slow machine the cover still fits, and the border still bends', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openAt(page, 0);
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 12 });
+  // The network is asked about fewer points of the plane now…
+  const plane = page.locator('#boundary .bd-2d canvas.bd-plane');
+  await expect.poll(async () => Number(await plane.getAttribute('data-res')), { timeout: 60_000 }).toBeLessThan(32);
+  // …which the lab says in a line under the plot. The tour has no room for that line.
+  expect(await overflow(page)).toBeLessThanOrEqual(1);
+  // The picture is refined between the points, or the border would break at every one of them.
+  expect(Number(await plane.getAttribute('data-cells'))).toBeGreaterThanOrEqual(100);
+});
+
 test('on a phone the steps stack, with the way on always in reach', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await openAt(page, 0);

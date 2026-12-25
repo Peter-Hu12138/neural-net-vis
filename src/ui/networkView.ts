@@ -977,7 +977,7 @@ export function mountNetworkView(): void {
     }
     for (const fn of outLabels) fn();
     resNote.hidden = T.res >= 16;
-    if (!resNote.hidden) resNote.textContent = `This network is large, so the maps are computed on a coarse ${T.res} × ${T.res} grid${store.running ? ' while it trains' : ''}, a few frames at a time, to keep the page responsive.`;
+    if (!resNote.hidden) resNote.textContent = `To keep the page responsive, the maps are computed on a coarse ${T.res} × ${T.res} grid${store.running ? ' while the network trains' : ''}.`;
   };
 
   const setText = (el: HTMLElement, t: string) => {

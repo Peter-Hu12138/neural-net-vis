@@ -75,6 +75,71 @@ export function argmaxField(probs: ArrayLike<number>, classes: number): Uint8Arr
   return out;
 }
 
+/**
+ * Class probabilities on a grid `f` times as fine as the n × n one they were computed on, so that
+ * the border of a network too slow for a fine grid still bends instead of breaking at every cell.
+ *
+ * Cubic splines (Catmull–Rom) through the logarithms. Up to a number shared by all classes, which
+ * the softmax takes out again, those are the scores of the last layer: they pass smoothly through
+ * a border where the probabilities jump from 0 to 1 within a cell. Beyond the outermost cells the
+ * scores go on in a straight line.
+ */
+export function refineProbs(probs: ArrayLike<number>, classes: number, n: number, f: number): Float32Array {
+  const N = n * f;
+  // Along one axis: which two cells each fine one lies between, and the weights of the four around it.
+  const at = new Int32Array(N);
+  const w = new Float32Array(4 * N);
+  for (let j = 0; j < N; j++) {
+    const x = (j + 0.5) / f - 0.5;
+    const i = Math.max(0, Math.min(n - 2, Math.floor(x)));
+    const t = x - i;
+    let [a, b, c, d] = [0, 1 - t, t, 0];
+    if (t >= 0 && t <= 1) {
+      a = (((2 - t) * t - 1) * t) / 2;
+      b = ((3 * t - 5) * t * t + 2) / 2;
+      c = (((4 - 3 * t) * t + 1) * t) / 2;
+      d = ((t - 1) * t * t) / 2;
+      // A neighbour outside the grid is where the straight line through the last two would put it.
+      if (i === 0) [a, b, c] = [0, b + 2 * a, c - a];
+      if (i === n - 2) [b, c, d] = [b - d, c + 2 * d, 0];
+    }
+    at[j] = i;
+    w.set([a, b, c, d], 4 * j);
+  }
+  /** Refines `rows` rows of n cells from left to right, and turns the picture on its side for the other axis. */
+  const refine = (src: Float32Array, rows: number): Float32Array => {
+    const out = new Float32Array(N * rows * classes);
+    for (let y = 0; y < rows; y++) {
+      for (let j = 0; j < N; j++) {
+        const from = (y * n + at[j]) * classes;
+        const to = (j * rows + y) * classes;
+        const a = w[4 * j];
+        const b = w[4 * j + 1];
+        const c = w[4 * j + 2];
+        const d = w[4 * j + 3];
+        for (let k = 0; k < classes; k++) {
+          let v = b * src[from + k] + c * src[from + classes + k];
+          if (a !== 0) v += a * src[from - classes + k];
+          if (d !== 0) v += d * src[from + 2 * classes + k];
+          out[to + k] = v;
+        }
+      }
+    }
+    return out;
+  };
+  const logs = new Float32Array(n * n * classes);
+  for (let i = 0; i < logs.length; i++) logs[i] = Math.log(Math.max(probs[i], 1e-38));
+  const out = refine(refine(logs, n), N);
+  for (let i = 0; i < out.length; i += classes) {
+    let top = out[i];
+    for (let k = 1; k < classes; k++) if (out[i + k] > top) top = out[i + k];
+    let sum = 0;
+    for (let k = 0; k < classes; k++) sum += out[i + k] = Math.exp(out[i + k] - top);
+    for (let k = 0; k < classes; k++) out[i + k] /= sum;
+  }
+  return out;
+}
+
 // ── Contours in 2-D ──────────────────────────────────────────────────────
 
 /**

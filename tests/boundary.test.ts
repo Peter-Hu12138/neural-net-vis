@@ -13,6 +13,7 @@ import {
   orbit,
   paintRegions,
   project,
+  refineProbs,
   resolutionFor,
   robustScale,
   shadeAmount,
@@ -343,6 +344,72 @@ describe('orbit camera', () => {
       b[axis] = -0.5 * s;
       expect(project(m, a[0], a[1], a[2], 1, 0, 0)[2]).toBeLessThan(project(m, b[0], b[1], b[2], 1, 0, 0)[2]);
     }
+  });
+});
+
+describe('refining a coarse map', () => {
+  /** Softmax of `score(x, y, class)` at the cell centres of an n × n grid over [−1, 1]², row 0 at the top. */
+  const mapOf = (n: number, classes: number, score: (x: number, y: number, k: number) => number) => {
+    const out = new Float32Array(n * n * classes);
+    for (let i = 0; i < n * n; i++) {
+      const x = ((2 * ((i % n) + 0.5)) / n) - 1;
+      const y = 1 - (2 * (Math.floor(i / n) + 0.5)) / n;
+      const e = Array.from({ length: classes }, (_, k) => Math.exp(score(x, y, k)));
+      const sum = e.reduce((p, q) => p + q, 0);
+      e.forEach((v, k) => (out[i * classes + k] = v / sum));
+    }
+    return out;
+  };
+  const worst = (a: ArrayLike<number>, b: ArrayLike<number>) => Math.max(...Array.from(a, (v, i) => Math.abs(v - b[i])));
+
+  it('is exact where the scores are flat planes, up to the very edge', () => {
+    for (const classes of [2, 3]) {
+      const plane = (x: number, y: number, k: number) => 3 * x * (k + 1) - 5 * y * (k - 1) + k;
+      for (const f of [2, 3, 7]) expect(worst(refineProbs(mapOf(9, classes, plane), classes, 9, f), mapOf(9 * f, classes, plane))).toBeLessThan(1e-5);
+      expect(worst(refineProbs(mapOf(2, classes, plane), classes, 2, 4), mapOf(8, classes, plane))).toBeLessThan(1e-5);
+    }
+  });
+
+  it('keeps every value it was given', () => {
+    const bumpy = (x: number, y: number, k: number) => 6 * Math.sin(5 * x + 3 * k) * Math.cos(4 * y - k);
+    const coarse = mapOf(12, 3, bumpy);
+    const fine = refineProbs(coarse, 3, 12, 5);
+    for (let r = 0; r < 12; r++) for (let c = 0; c < 12; c++) for (let k = 0; k < 3; k++) expect(fine[((5 * r + 2) * 60 + 5 * c + 2) * 3 + k]).toBeCloseTo(coarse[(r * 12 + c) * 3 + k], 5);
+  });
+
+  it('draws the border of two spirals from 25 × 25 cells five times as close to the real one', () => {
+    // The arms of the Spiral dataset, and a network that is very sure of them.
+    const arm = (x: number, y: number) => 12 * Math.sin(2 * Math.PI * 1.6 * Math.hypot(x, y) - Math.atan2(y, x));
+    const score = (x: number, y: number, k: number) => (k ? -arm(x, y) : arm(x, y));
+    /** Mean distance of the drawn line, ends and middles of its pieces, from where the score is 0. */
+    const off = (segs: number[], n: number) => {
+      let sum = 0;
+      let m = 0;
+      for (let i = 0; i < segs.length; i += 4) {
+        for (const t of [0, 0.5]) {
+          const x = (2 * (segs[i] + t * (segs[i + 2] - segs[i]) + 0.5)) / n - 1;
+          const y = 1 - (2 * (segs[i + 1] + t * (segs[i + 3] - segs[i + 1]) + 0.5)) / n;
+          if (Math.hypot(x, y) < 0.2) continue; // the very middle, where the arms are thinner than a cell
+          const h = 1e-4;
+          const slope = Math.hypot((arm(x + h, y) - arm(x - h, y)) / (2 * h), (arm(x, y + h) - arm(x, y - h)) / (2 * h));
+          sum += Math.min(0.2, Math.abs(arm(x, y)) / slope);
+          m++;
+        }
+      }
+      return sum / m;
+    };
+    const coarse = mapOf(25, 2, score);
+    const before = off(boundarySegments(coarse, 2, 25, 25), 25);
+    const after = off(boundarySegments(refineProbs(coarse, 2, 25, 4), 2, 100, 100), 100);
+    expect(after).toBeLessThan(before / 5);
+    expect(after).toBeLessThan(0.003); // of a plane 2 wide: about one pixel of the largest plot
+  });
+
+  it('copes with a network that is completely sure', () => {
+    const sure = refineProbs(new Float32Array([1, 0, 0, 1, 0, 1, 1, 0]), 2, 2, 3);
+    for (let i = 0; i < sure.length; i += 2) expect(sure[i] + sure[i + 1]).toBeCloseTo(1, 6);
+    expect(sure.every((v) => v >= 0 && v <= 1)).toBe(true);
+    expect([sure[0], sure[1]]).toEqual([1, 0]);
   });
 });
 

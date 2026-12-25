@@ -7,7 +7,7 @@ import type { Network } from '../nn/network';
 import { store } from '../store';
 import { h } from './dom';
 import { fitCanvas } from './draw';
-import { axisName, boundarySegments, paintRegions, resolutionFor, ticks, type RGB } from './boundaryMath';
+import { axisName, boundarySegments, paintRegions, refineProbs, resolutionFor, ticks, type RGB } from './boundaryMath';
 import { drawMarks, type MarkKind } from './marks';
 import { onThemeChange, palette } from './theme';
 import { hideTip, showTip } from './tip';
@@ -200,7 +200,10 @@ export class GridJob {
 // ── Evaluation over a plane ──────────────────────────────────────────────
 
 export interface PlaneField {
+  /** Cells per side. */
   res: number;
+  /** Cells per side at which the network was evaluated: fewer than `res` when the map was refined. */
+  grid: number;
   classes: number;
   /** res² × classes probabilities, row 0 at the top. */
   probs: Float32Array;
@@ -218,10 +221,15 @@ export interface PlaneField {
 
 let fieldRev = 0;
 
-function planeField(probs: Float32Array, dims: 2 | 3, axes: [number, number], fixedAt: number[], r: number, res: number): PlaneField {
-  const classes = probs.length / (res * res);
+/** A map evaluated on a coarser grid than this is refined to at least this many cells per side. */
+const FINE = 100;
+
+function planeField(raw: Float32Array, dims: 2 | 3, axes: [number, number], fixedAt: number[], r: number, grid: number, refine = 1): PlaneField {
+  const classes = raw.length / (grid * grid);
+  const probs = refine > 1 ? refineProbs(raw, classes, grid, refine) : raw;
+  const res = grid * refine;
   const segs = boundarySegments(probs, classes, res, res);
-  return { res, classes, probs, dims, axes, fixedAt: fixedAt.slice(), r, segs, rev: ++fieldRev };
+  return { res, grid, classes, probs, dims, axes, fixedAt: fixedAt.slice(), r, segs, rev: ++fieldRev };
 }
 
 /** Evaluates the network on a res × res grid over one plane at once; returns the field and its cost. */
@@ -248,13 +256,14 @@ export class PlaneJob {
   get busy(): number {
     return this.job.busy;
   }
-  /** Runs one slice; returns the finished field (boundary lines included) once every point is done. */
+  /**
+   * Runs one slice; returns the finished field (refined, with its boundary lines) once every point
+   * is done. That last part takes about as long for any grid, so it does not count as `busy`: it
+   * would make each point look dearer the fewer there are, and the grid coarser and coarser.
+   */
   step(ms: number, perPoint: number): PlaneField | null {
     if (!this.job.step(ms, perPoint)) return null;
-    const t0 = performance.now();
-    const f = planeField(this.job.probs!, this.dims, this.axes, this.fixedAt, this.r, this.res);
-    this.job.busy += performance.now() - t0;
-    return f;
+    return planeField(this.job.probs!, this.dims, this.axes, this.fixedAt, this.r, this.res, Math.ceil(FINE / this.res));
   }
 }
 
@@ -687,7 +696,8 @@ export class PlaneCanvas {
     this.canvas.dataset.plot = `${rect.x} ${rect.y} ${rect.w} ${rect.h}`;
     this.canvas.dataset.r = String(r);
     if (field) {
-      this.canvas.dataset.res = String(field.res);
+      this.canvas.dataset.res = String(field.grid);
+      this.canvas.dataset.cells = String(field.res);
       this.canvas.dataset.rev = String(field.rev);
     }
     // Points: a shape per class, filled for training, outlined for test.
@@ -771,10 +781,10 @@ export class PlaneCanvas {
   }
 }
 
-/** A plain-language note for a map drawn on a coarser grid than usual, to keep the page responsive. */
+/** A plain-language note for a map computed on a coarser grid than usual, to keep the page responsive. */
 export function coarseNote(res: number, what: string, dims: 2 | 3 = 2): string {
   const grid = dims === 3 ? `${res} × ${res} × ${res}` : `${res} × ${res}`;
-  return `This network is large, so ${what} is computed on a coarse ${grid} grid${store.running ? ' while it trains' : ''}, a few frames at a time, to keep the page responsive.`;
+  return `To keep the page responsive, ${what} is computed on a coarse ${grid} grid${store.running ? ' while the network trains' : ''}.`;
 }
 
 // ── The 2-D view ─────────────────────────────────────────────────────────
@@ -878,8 +888,8 @@ export function create2D(): View {
           `Decision boundary of ${d.info.name}: the predicted class over the plane from −${fixed(field.r, 2)} to ${fixed(field.r, 2)} on both axes, shaded by confidence, with ${d.trainY.length} training points${boundaryOpts.showTest ? ` and ${d.testY.length} test points` : ''}, each class with its own shape.`,
         );
         // The first map is drawn before the network's speed is known: coarse then, but not for long.
-        note.hidden = field.res >= COARSE_2D || nextRes() >= COARSE_2D;
-        if (!note.hidden) note.textContent = coarseNote(field.res, 'the map');
+        note.hidden = field.grid >= COARSE_2D || nextRes() >= COARSE_2D;
+        if (!note.hidden) note.textContent = coarseNote(field.grid, 'the map');
       }
       live.noteDraw(t0, performance.now() - t0);
     }
