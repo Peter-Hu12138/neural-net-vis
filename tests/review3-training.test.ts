@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { pointsData } from '../src/data/datasets';
 import { Network, argmax } from '../src/nn/network';
 import { Optimizer } from '../src/nn/optim';
@@ -352,5 +352,81 @@ describe('FLOW-3: new points for the same network continue its run', () => {
     h.t.handle({ type: 'pause' });
     expect(h.points().length).toBe(k + 1);
     expect(h.points().at(-1)!.step).toBe(3);
+  });
+});
+
+describe('measuring the test set takes a quarter of the time at most', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  /** A clock that only this network moves: by `cost` ms per example, and twice as much for its slopes. */
+  function clock(arch: Arch, cost: number) {
+    const c = { now: 0, cost, runs: 0, slopes: 0 };
+    const mine = new Network(arch, 0).paramCount; // a trainer of an earlier test may still be at work
+    const { forward, backward } = Network.prototype;
+    vi.spyOn(performance, 'now').mockImplementation(() => c.now);
+    vi.spyOn(Network.prototype, 'forward').mockImplementation(function (this: Network, ...a) {
+      if (this.paramCount === mine) (c.now += c.cost), c.runs++;
+      return forward.apply(this, a);
+    });
+    vi.spyOn(Network.prototype, 'backward').mockImplementation(function (this: Network, ...a) {
+      if (this.paramCount === mine) (c.now += 2 * c.cost), c.slopes++;
+      return backward.apply(this, a);
+    });
+    return c;
+  }
+  const arch: Arch = { ...payload('blobs', 100).arch, layers: [{ kind: 'dense', units: 5, act: 'tanh' }] };
+
+  async function clocked(train: number, test: number, epochs: number) {
+    const c = clock(arch, 1);
+    const { data } = payload('blobs', 2 * Math.max(train, test));
+    const cut = (n: number, x: DataPayload['trainX'], y: DataPayload['trainY']) => ({ x: x.slice(0, 2 * n), y: y.slice(0, n) });
+    const [tr, te] = [cut(train, data.trainX, data.trainY), cut(test, data.testX, data.testY)];
+    const h = harness(arch, { ...data, trainX: tr.x, trainY: tr.y, testX: te.x, testY: te.y }, { lr: 0.03, batchSize: 10, optimizer: 'adam' });
+    await until(() => h.evals().length === 1); // the untrained network
+    const [runs0, t0] = [c.runs, c.now];
+    h.t.handle({ type: 'play' });
+    await until(() => h.last().epoch >= epochs);
+    h.t.handle({ type: 'pause' });
+    await until(() => h.evals().at(-1)!.step === h.last().step);
+    const measuring = c.runs - runs0 - c.slopes;
+    return { share: measuring / (c.now - t0), evals: h.evals().slice(1), seen: h.last().seen };
+  }
+
+  it('few examples: they are not measured to death, and the curve still gets its points', async () => {
+    // Five evaluations per epoch would take 77% of the time.
+    const { share, evals, seen } = await clocked(200, 400, 40);
+    expect(seen).toBeGreaterThanOrEqual(8000);
+    expect(share).toBeLessThan(0.27);
+    expect(share).toBeGreaterThan(0.2);
+    expect(evals.length).toBeGreaterThan(15);
+    // The first comes early, and the others evenly.
+    expect(evals[0].epoch).toBeLessThan(0.5);
+    const gaps = evals.slice(1, -1).map((e, i) => e.epoch - evals[i].epoch);
+    expect(Math.max(...gaps) - Math.min(...gaps)).toBeLessThan(0.2);
+  });
+
+  it('many examples: still five times per epoch', async () => {
+    const { share, evals } = await clocked(8000, 400, 3);
+    expect(evals.slice(0, 15).map((e) => Math.round(e.epoch * 5))).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]);
+    expect(share).toBeLessThan(0.1);
+  });
+
+  it('a new network does not wait for the rest the last one had earned', async () => {
+    const c = clock(arch, 1000);
+    const { data } = payload('blobs', 100);
+    const hyper: Hyper = { lr: 0.03, batchSize: 10, optimizer: 'adam' };
+    const h = harness(arch, data, hyper);
+    await until(() => h.evals().length === 1);
+    h.t.handle({ type: 'play' });
+    await until(() => h.evals().length === 2); // took 50 s: now it rests for a minute
+    h.t.handle({ type: 'pause' });
+    c.cost = 1;
+    h.t.handle({ type: 'model', version: 2, arch, weights: new Network(arch, 1).getWeights(), hyper, frozen: [] });
+    await until(() => h.evals().at(-1)!.step === 0);
+    const before = h.evals().length;
+    h.t.handle({ type: 'play' });
+    await until(() => h.evals().length > before);
+    expect(h.evals().at(before)!.epoch).toBeLessThan(0.5);
+    h.t.handle({ type: 'pause' });
   });
 });

@@ -14,7 +14,18 @@ import {
   type TrainPoint,
 } from './protocol';
 
+/**
+ * After an evaluation, training goes on for at least this many times as long as it took, so that
+ * measuring takes a quarter of the time at most. On 1,000 images, going through 2,000 test images
+ * five times per epoch would take most of it.
+ */
+const REST = 3;
+/** …but never for longer than this, should the computer have slept through an evaluation. */
+const MAX_REST_MS = 60_000;
+
 interface EvalJob {
+  /** When the run it belongs to started it; null outside a run (new weights or data). */
+  at: number | null;
   i: number;
   loss: number;
   correct: number;
@@ -60,7 +71,7 @@ export class Trainer {
   private nextPointStep = 0;
   private nextEvalEpoch = 0;
   private lastPointAt = -Infinity;
-  private lastEvalAt = -Infinity;
+  private nextEvalAt = -Infinity;
   private evalJob: EvalJob | null = null;
   private points: TrainPoint[] = [];
   private evals: EvalPoint[] = [];
@@ -80,7 +91,8 @@ export class Trainer {
   /**
    * `pace` sets wall-clock floors between recorded curve points and between test-set evaluations.
    * Tiny datasets (a few hundred points) finish an epoch in milliseconds; without the floors the
-   * curves would get thousands of points per second. Tests use the default 0 for exact counts.
+   * curves would get thousands of points per second. Tests use the default 0 for exact counts,
+   * which switches off REST too.
    */
   constructor(
     private emit: (msg: FromTrainer, transfer?: Transferable[]) => void,
@@ -130,6 +142,7 @@ export class Trainer {
         this.evals = [];
         this.nextPointStep = 0;
         this.nextEvalEpoch = 0;
+        this.nextEvalAt = -Infinity;
         this.evalJob = null;
         this.rebuildOrder();
         this.startEval();
@@ -290,7 +303,7 @@ export class Trainer {
     if (this.cursor >= this.order.length) this.endEpoch();
     const now = this.clock();
     if (this.step >= this.nextPointStep && now - this.lastPointAt >= this.pace.pointMs) this.pushPoint(now);
-    if (this.epochFraction() >= this.nextEvalEpoch && !this.evalJob && now - this.lastEvalAt >= this.pace.evalMs) this.startEval(now);
+    if (this.epochFraction() >= this.nextEvalEpoch && !this.evalJob && now >= this.nextEvalAt) this.startEval(now);
   }
 
   /** Records the training loss and accuracy since the last curve point as a new point. */
@@ -330,12 +343,11 @@ export class Trainer {
   }
 
   /** Starts evaluating the current weights on the test set (replacing any unfinished evaluation). */
-  private startEval(now?: number): void {
+  private startEval(at: number | null = null): void {
     if (!this.ready()) return;
-    if (now !== undefined) this.lastEvalAt = now;
     const ef = this.epochFraction();
     const K = this.data!.classes;
-    this.evalJob = { i: 0, loss: 0, correct: 0, confusion: new Array(K * K).fill(0), epoch: ef, step: this.step, weightsId: this.weightsId, dataRev: this.dataRev };
+    this.evalJob = { at, i: 0, loss: 0, correct: 0, confusion: new Array(K * K).fill(0), epoch: ef, step: this.step, weightsId: this.weightsId, dataRev: this.dataRev };
     this.nextEvalEpoch = (Math.floor(ef * EVALS_PER_EPOCH + 1e-9) + 1) / EVALS_PER_EPOCH;
   }
 
@@ -360,6 +372,10 @@ export class Trainer {
       this.evals.push({ epoch: job.epoch, step: job.step, loss: job.loss / n, acc: job.correct / n, confusion: job.confusion, weightsId: job.weightsId, dataRev: job.dataRev });
       this.evaluatedId = job.weightsId;
       this.evalJob = null;
+      if (job.at !== null) {
+        const end = this.clock();
+        this.nextEvalAt = Math.max(job.at + this.pace.evalMs, end + Math.min(MAX_REST_MS, REST * (end - job.at)));
+      }
     }
   }
 
