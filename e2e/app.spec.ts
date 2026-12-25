@@ -317,13 +317,13 @@ test('backprop walkthrough steps through every stage and applies the update', as
     const title = await page.locator('.bp-title h3').textContent();
     seen.push(title!);
     await expect(page.locator('.bp-main .formula').first()).toBeVisible();
-    const hl = await raster(page, (r) => r.store.highlight);
-    expect(hl, 'network diagram highlights the active layer').not.toBeNull();
-    if (title === 'Conv 1: convolution') await page.locator('#backprop').screenshot({ path: `${SHOTS}/07-backprop-conv-forward.png`, style: SHOT_STYLE });
-    if (title === 'Softmax') await page.locator('#backprop').screenshot({ path: `${SHOTS}/07-backprop-softmax.png`, style: SHOT_STYLE });
-    if (title === 'Gradient at the logits') await page.locator('#backprop').screenshot({ path: `${SHOTS}/07-backprop-output-gradient.png`, style: SHOT_STYLE });
-    if (title === 'Conv 2: back through max-pool') await page.locator('#backprop').screenshot({ path: `${SHOTS}/07-backprop-pool-backward.png`, style: SHOT_STYLE });
-    if (title === 'Conv 1: gradients') await page.locator('#backprop').screenshot({ path: `${SHOTS}/07-backprop-conv-gradients.png`, style: SHOT_STYLE });
+    // The mark shows only while the walkthrough is on screen, which the browser reports a frame or two after a scroll.
+    await expect.poll(() => raster(page, (r) => r.store.highlight), { message: 'network diagram highlights the active layer' }).not.toBeNull();
+    if (title === 'Conv 1: convolution') await page.locator('#bplab').screenshot({ path: `${SHOTS}/07-backprop-conv-forward.png`, style: SHOT_STYLE });
+    if (title === 'Softmax') await page.locator('#bplab').screenshot({ path: `${SHOTS}/07-backprop-softmax.png`, style: SHOT_STYLE });
+    if (title === 'Gradient at the logits') await page.locator('#bplab').screenshot({ path: `${SHOTS}/07-backprop-output-gradient.png`, style: SHOT_STYLE });
+    if (title === 'Conv 2: back through max-pool') await page.locator('#bplab').screenshot({ path: `${SHOTS}/07-backprop-pool-backward.png`, style: SHOT_STYLE });
+    if (title === 'Conv 1: gradients') await page.locator('#bplab').screenshot({ path: `${SHOTS}/07-backprop-conv-gradients.png`, style: SHOT_STYLE });
     if (i < titles.length - 1) await page.getByRole('button', { name: 'Next →' }).click();
   }
   expect(seen.map((s) => s.trim())).toEqual(titles.map((t) => t.replace(/^\d+/, '').trim()));
@@ -337,7 +337,7 @@ test('backprop walkthrough steps through every stage and applies the update', as
   await expect(page.locator('#bplab .notice')).toContainText('Applied');
   const w1 = await raster(page, (r) => Array.from(r.store.net.getWeights().at(-2)!.slice(0, 50)));
   expect(w1).not.toEqual(w0);
-  await page.locator('#backprop').screenshot({ path: `${SHOTS}/07-backprop-update.png`, style: SHOT_STYLE });
+  await page.locator('#bplab').screenshot({ path: `${SHOTS}/07-backprop-update.png`, style: SHOT_STYLE });
 
   // Arrow keys navigate; numbers mode prints small tensors as values.
   await page.locator('.steps li:not(.phase) button').first().click();
@@ -345,7 +345,7 @@ test('backprop walkthrough steps through every stage and applies the update', as
   await expect(page.locator('.bp-title h3')).toHaveText('Conv 1: convolution');
   await page.locator('#inspector').getByRole('button', { name: 'Numbers' }).click();
   await page.locator('.steps li:not(.phase) button', { hasText: 'Softmax' }).click();
-  await page.locator('#backprop').screenshot({ path: `${SHOTS}/07-backprop-softmax-numbers.png`, style: SHOT_STYLE });
+  await page.locator('#bplab').screenshot({ path: `${SHOTS}/07-backprop-softmax-numbers.png`, style: SHOT_STYLE });
 });
 
 test('backprop asks for a target when the input is an unlabeled drawing', async ({ page }) => {

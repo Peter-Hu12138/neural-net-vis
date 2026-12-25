@@ -8,7 +8,7 @@ Raster is checked at two levels:
 | Browser | Playwright + Chromium | `npm run test:e2e` | Every user-facing feature, run against the production build, with screenshots |
 | Adversarial review | Independent reviewer agents | sections 4 and 7 | The analysis views (08–11), then the datasets release: maths, behaviour, integration, design and code, each finding backed by a reproduction |
 
-Both suites run on GitHub for every push ([`check.yml`](../.github/workflows/check.yml)). At the time of writing **410 of 410 unit tests** and **155 of 155 browser tests** pass.
+Both suites run on GitHub for every push ([`check.yml`](../.github/workflows/check.yml)). At the time of writing **414 of 414 unit tests** and **168 of 168 browser tests** pass. There, a browser test that fails gets one more try, and the log lists it as flaky if it then passes; elsewhere there is no second try.
 
 ```bash
 npm install
@@ -166,10 +166,11 @@ Errors and unknown job names are reported.
 - Grid cells are centred, row 0 is at the top and other axes stay fixed. The plotting domain covers every point.
 - `PointEvaluator` matches the network exactly, follows weight and architecture changes, and never disturbs the page's own network (whose intermediates the views read).
 
-### 1.15 Decision boundaries: `tests/boundary.test.ts` (23 tests)
+### 1.15 Decision boundaries: `tests/boundary.test.ts` (27 tests)
 
 - **Confidence shading:** 1/K maps to pale and certainty to full colour; ties are pale; discrete mode gives flat tints. Margins and argmax agree on the predicted class.
 - **Marching squares:** finds a straight boundary in the right place, traces a circle as one closed curve at the right radius, resolves saddles, and draws the edges between three class regions.
+- **Refining a coarse map:** exact where the scores are flat planes, up to the edge; every computed value is kept; for two spirals on 25 × 25 points the border comes five times as close to the real one; a network that is completely sure does no harm.
 - **3-D surfaces:** surface nets put a sphere's vertices at its radius and close the surface; two-class probabilities give the p₀ = p₁ surface; with several classes each pairwise surface appears once.
 - **Orbit camera:** a true rotation for any angles, x₁ to the right and x₃ up when level, back-to-front order, and which side of a slice faces the eye.
 - **Budgets and labels:** the largest grid that fits the time budget, ticks and axis names, and a robust colour scale for unit maps that one runaway unit cannot wash out.
@@ -686,8 +687,9 @@ The scenes of `src/tour/scenes.ts` are trained as on the page, from 16 random st
 
 ### 8.4 In the browser
 
-- `e2e/tour.spec.ts` (17 tests): every step's claim on the running page; the keyboard, the addresses, Back and Forward; the reader's own network comes back afterwards; every step fits 1280 × 720, 1440 × 900 and 1920 × 1080 without scrolling; phone; reduced motion.
+- `e2e/tour.spec.ts` (18 tests): every step's claim on the running page; the keyboard, the addresses, Back and Forward; the reader's own network comes back afterwards; every step fits 1280 × 720, 1440 × 900 and 1920 × 1080 without scrolling; the cover on a browser slowed down twelve times; phone; reduced motion.
 - `e2e/start.spec.ts` (9 tests): the page asks no other server for anything; "Draw a digit" and `#draw` lead to a pad that reads digits, with and without workers, also when the address is typed into an open page; Back never replaces the reader's network; a failed download says so and can be tried again.
+- `e2e/layout.spec.ts` (12 tests): at four window widths, and with digits, photos and points, the first five sections fill the page, in order and without overlap; nothing jumps while the page loads, at five window sizes and on a slowed-down network; on a small laptop the control bar stays one line.
 - `e2e/valley.spec.ts` (7 tests): wiping a weight breaks the live network and following its slope mends it; all slopes agree; the dot can be dragged and moved with the keyboard.
 
 ### 8.5 The first seconds
@@ -701,7 +703,7 @@ Lighthouse scores for performance, on the production build served with compressi
 | Tour, desktop | 89 | 100 |
 | Tour, phone | 69 | 77 |
 
-On the phone the page was blocked for 0.6 s instead of 2.7 s, and the layout hardly moves any more (a shift of 0.01 instead of 0.78). Three things made the difference:
+On the phone the page was blocked for 0.6 s instead of 2.7 s, and the layout hardly moves any more (a shift of 0.01 instead of 0.78; also at most 0.01 at nine other window sizes, from 768 to 1905 px). Three things made the difference:
 
 - The network that draws the wordmark learnt on the page's own thread. It now has a worker, and is finished sooner too.
 - The sections are built one at a time, with a pause for the browser after each, and shown together. Frames keep the place of pictures that are still loading.
@@ -719,3 +721,8 @@ The last measurement gives 100 for accessibility on both pages.
 | Repeating the [transfer experiment](models.md#repeat-it-on-the-page) by hand on the page | Three runs of 20 epochs on 1,000 images took 157, 141 and 145 s. Four fifths of that went into measuring the test set, five times per epoch, so the time saved by freezing did not show. | After a measurement, training goes on for at least three times as long. The same runs take 35, 17 and 16 s. |
 | Reading the start-up code | A click on "Take the tour" in the first moments met a page that was not ready and did nothing. | The buttons are links with addresses, which are followed as soon as the page is ready. |
 | Trying out a new activation function | The gradient test passed although the function was missing: all slopes were zero, on both sides. | Every layer must have a slope that is not zero. |
+| Opening the finished page at 1280 px, the width of many laptops | Two areas the size of a section were empty, 41% of the upper lab. Most pictures so far had been taken at 390 and 1600 px. | The tallest section spans two rows and its neighbours lie beside it; 11 to 23% is empty now, depending on the data. The tests measure it. |
+| The same, at ten window sizes | From 768 to 1300 px the page jumped down a line while it loaded, because a line of facts wrapped only when its last text arrived. | Every fact has room for its longest text from the start. |
+| A browser test that failed once, while the machine was busy | On a slow machine the plane is computed at fewer points, and a line under the plot says so. That line made the tour's cover 16 px too tall for a 1440 × 900 window. Slowing the browser down on purpose showed something worse: the border had a corner at every point. | The tour leaves the line out, and a coarse map is refined with splines through the network's scores. On the cover's network at 25 × 25 points the border is now 1.2 px off the true one on average, not 3.0, and 0.5% of the plane has the wrong colour, not 1.6%. |
+| GitHub's test machine | A test scrolled to the walkthrough and at once asked which layer the network diagram marks. The mark follows what is on screen, which the browser reports a frame or two later. | The page was right. The test waits for the mark. |
+| The whole browser suite once more | A test wanted colour in the first of 60 photos drawn at random. One CIFAR-10 photo in twenty-four is all grey, and that day it came first. | It counts the coloured ones among all 60. |

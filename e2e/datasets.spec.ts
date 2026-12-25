@@ -152,15 +152,16 @@ test('the picker switches between image and point datasets, and 07 follows', asy
   expect(await raster(page, (r) => r.store.data!.input)).toEqual({ c: 3, h: 32, w: 32 });
   const grid = page.locator('#datapanel .sample-grid').first();
   await expect(grid.locator('.thumb')).toHaveCount(60);
-  // Thumbnails are in colour: some pixel has clearly different red and blue.
-  const colourful = await grid.locator('.thumb canvas').first().evaluate((c) => {
-    const cv = c as HTMLCanvasElement;
-    const d = cv.getContext('2d')!.getImageData(0, 0, cv.width, cv.height).data;
-    let n = 0;
-    for (let i = 0; i < d.length; i += 4) if (Math.abs(d[i] - d[i + 2]) > 30) n++;
-    return n;
-  });
-  expect(colourful).toBeGreaterThan(0);
+  // Thumbnails are in colour: some pixel has clearly different red and blue. (One photo in 24 is all grey, so most of them, not each.)
+  const colourful = await grid.locator('.thumb canvas').evaluateAll(
+    (all) =>
+      all.filter((c) => {
+        const cv = c as HTMLCanvasElement;
+        const d = cv.getContext('2d')!.getImageData(0, 0, cv.width, cv.height).data;
+        return d.some((red, i) => i % 4 === 0 && Math.abs(red - d[i + 2]) > 30);
+      }).length,
+  );
+  expect(colourful).toBeGreaterThan(30);
   // Clicking a test image makes it the input.
   await grid.locator('.thumb').nth(3).click();
   expect(await raster(page, (r) => r.store.probe!.key)).toMatch(/^test:\d+$/);
