@@ -157,3 +157,19 @@
 .dp-add-row .field {
   min-width: 150px;
 }
+
+/* The network's answers are guesses (src/ui/quickstart.ts). */
+.guess {
+  display: grid;
+  gap: 8px;
+}
+
+.guess p {
+  margin: 0;
+}
+
+.guess-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}

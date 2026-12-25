@@ -158,8 +158,19 @@ select {
   background: var(--accent);
 }
 
-.tagline {
+.intro {
   grid-column: 8 / span 5;
+  display: grid;
+  gap: 16px;
+}
+
+.start {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.tagline {
   margin: 0;
   max-width: 34ch;
   font-size: clamp(17px, 1.5vw, 21px);
@@ -267,6 +278,8 @@ select {
   min-width: 0;
   border-top: 3px solid var(--ink);
   padding-top: 10px;
+  /* Jumping to a section stops below the sticky bar (its height: src/ui/quickstart.ts). */
+  scroll-margin-top: calc(var(--bar-h, 80px) + 16px);
 }
 
 @media (min-width: 1320px) {
@@ -1383,7 +1396,7 @@ select {
   .wordmark {
     grid-column: 1 / -1;
   }
-  .tagline {
+  .intro {
     grid-column: 1 / -1;
   }
   .bar-hyper {

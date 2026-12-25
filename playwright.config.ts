@@ -1,6 +1,7 @@
 import { defineConfig } from '@playwright/test';
 
-// E2E_PORT / E2E_DIST let several builds be tested side by side.
+// E2E_PORT / E2E_DIST let several builds be tested side by side. E2E_CHROMIUM names a browser that
+// is already installed, where `npx playwright install chromium` is not possible.
 const port = Number(process.env.E2E_PORT ?? 4173);
 const dist = process.env.E2E_DIST ?? 'dist';
 
@@ -15,6 +16,7 @@ export default defineConfig({
     baseURL: `http://localhost:${port}`,
     viewport: { width: 1600, height: 1000 },
     browserName: 'chromium',
+    launchOptions: process.env.E2E_CHROMIUM ? { executablePath: process.env.E2E_CHROMIUM } : {},
   },
   webServer: {
     command: `npx vite preview --outDir ${dist} --port ${port} --strictPort`,

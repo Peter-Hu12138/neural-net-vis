@@ -21,6 +21,7 @@ import { size } from '../nn/types';
 import { store } from '../store';
 import { $, clear, digitChips, h, segmented, selectField } from './dom';
 import { fitCanvas, paintSample, paintThumb } from './draw';
+import { guessNotice } from './quickstart';
 import { onThemeChange, palette } from './theme';
 
 /**
@@ -229,7 +230,7 @@ export function mountDrawpad(): void {
     addPick.append(h('div', { class: 'dp-add-row' }, sel, addBtn));
   };
 
-  root.append(h('div', { class: 'draw' }, modeWrap, drawPanel, photoPanel, prediction, addTrain));
+  root.append(h('div', { class: 'draw' }, modeWrap, drawPanel, photoPanel, guessNotice(), prediction, addTrain));
 
   // ── Visibility: no work while the section is off screen ──
   let onScreen = true;

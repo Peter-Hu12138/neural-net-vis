@@ -1,0 +1,108 @@
+import { expect, test, type Page } from '@playwright/test';
+
+/** The first minute on the page: the logo that draws itself, the way to the pad, honest guesses. */
+
+/** Draws a 3 on the pad with the mouse. */
+async function drawThree(page: Page): Promise<void> {
+  const r = (await page.locator('.pad').boundingBox())!;
+  const at = ([x, y]: number[]) => [r.x + x * r.width, r.y + y * r.height] as const;
+  const path = [[0.3, 0.25], [0.5, 0.17], [0.68, 0.3], [0.5, 0.46], [0.7, 0.62], [0.5, 0.82], [0.28, 0.74]];
+  await page.mouse.move(...at(path[0]));
+  await page.mouse.down();
+  for (const q of path.slice(1)) await page.mouse.move(...at(q), { steps: 8 });
+  await page.mouse.up();
+}
+
+test('the page loads without a single failed request or error', async ({ page }) => {
+  const bad: string[] = [];
+  page.on('console', (m) => m.type() === 'error' && bad.push(m.text()));
+  page.on('pageerror', (e) => bad.push(String(e)));
+  page.on('response', (r) => r.status() >= 400 && bad.push(`${r.status()} ${r.url()}`));
+  await page.goto('/');
+  await expect(page.locator('#fact-data')).toContainText('20,000 train');
+  expect((await page.request.get('/favicon.svg')).ok()).toBe(true);
+  await page.waitForTimeout(500);
+  // Web fonts come from Google; a test machine without network access is not a fault of the page.
+  expect(bad.filter((b) => !/fonts\.g|ERR_|net::/.test(b))).toEqual([]);
+});
+
+test('a network draws the wordmark, and can be watched again', async ({ page }) => {
+  await page.goto('/');
+  // It stays an ordinary heading for search engines and screen readers.
+  await expect(page.getByRole('heading', { level: 1, name: 'Raster' })).toBeVisible();
+  const net = page.locator('.wordmark-net');
+  await expect(net).toHaveAttribute('data-state', 'learning');
+  await expect(page.locator('#fact-logo')).toContainText('learning to draw');
+  await expect(net).toHaveAttribute('data-state', 'done', { timeout: 60_000 });
+  expect(Number(await net.getAttribute('data-acc'))).toBeGreaterThan(0.98);
+  await expect(page.locator('#fact-logo')).toContainText(/a neural network, trained in \d+\.\d s/);
+  // The drawing covers the heading's own text and stops short of the square after it.
+  const box = await page.evaluate(() => {
+    const r = (s: string) => document.querySelector(s)!.getBoundingClientRect();
+    const [n, t, d] = [r('.wordmark-net'), r('.wordmark-text'), r('.wordmark-dot')];
+    return { left: t.left - n.left, right: n.right - t.right, base: Math.abs(n.bottom - d.bottom) };
+  });
+  expect(box.left).toBeGreaterThan(0);
+  expect(box.right).toBeGreaterThan(0);
+  expect(box.base).toBeLessThan(12);
+  await page.getByRole('button', { name: 'Watch the logo learn again' }).click();
+  await expect(net).toHaveAttribute('data-state', 'learning');
+  await expect(net).toHaveAttribute('data-state', 'done', { timeout: 60_000 });
+});
+
+test('with reduced motion the wordmark appears finished', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/');
+  await expect(page.locator('.wordmark')).toHaveClass(/is-drawn/, { timeout: 60_000 });
+  await expect(page.locator('.wordmark-net')).toHaveAttribute('data-state', 'done');
+});
+
+for (const [name, size] of [['desktop', { width: 1440, height: 900 }], ['phone', { width: 390, height: 844 }]] as const) {
+  test(`"Draw a digit" leads to a pad that reads digits (${name})`, async ({ page }) => {
+    await page.setViewportSize(size);
+    await page.goto('/');
+    await expect(page.locator('#guess')).toContainText(/This network is untrained\. It gets \d+\.\d% of the test digits right/);
+    await page.getByRole('button', { name: 'Draw a digit' }).click();
+    await expect(page.locator('#model-provenance')).toHaveText('MNIST small CNN, pretrained (98.7% test)');
+    await expect(page.locator('#guess')).toBeHidden();
+    // The section comes to rest just below the sticky bar.
+    await expect
+      .poll(() => page.evaluate(() => Math.round(document.getElementById('draw')!.getBoundingClientRect().top - document.getElementById('bar')!.offsetHeight)))
+      .toBe(16);
+    await drawThree(page);
+    await expect(page.locator('.pred-digit')).toHaveText('3');
+    expect(parseFloat((await page.locator('.pred-conf').textContent())!)).toBeGreaterThan(90);
+  });
+}
+
+test('an untrained network says that it guesses, and offers two ways out', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('#guess')).toBeVisible();
+  await page.locator('#draw').scrollIntoViewIfNeeded();
+  await drawThree(page);
+  await expect(page.locator('.pred-digit')).not.toHaveText('?');
+
+  // Loading a trained network keeps the drawing and reads it again.
+  await page.getByRole('button', { name: 'Load a trained one' }).click();
+  await expect(page.locator('#guess')).toBeHidden();
+  await expect(page.locator('.pred-digit')).toHaveText('3');
+
+  // A fresh start guesses again; training here is the other way out.
+  await page.locator('#reset').click();
+  await expect(page.locator('#guess')).toBeVisible();
+  await page.getByRole('button', { name: 'Train it' }).click();
+  await expect(page.locator('#guess')).toBeHidden({ timeout: 60_000 });
+  await expect.poll(() => page.evaluate(() => (window as any).raster.store.evals.at(-1)?.acc ?? 0), { timeout: 60_000 }).toBeGreaterThan(0.5);
+  await page.locator('#play').click();
+});
+
+test('a failed download says so and can be tried again', async ({ page }) => {
+  await page.route('**/models/mnist-cnn.json', (r) => r.fulfill({ status: 503, body: 'busy' }));
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Load a trained one' }).click();
+  await expect(page.locator('#guess')).toContainText('the server answered 503');
+  await page.unroute('**/models/mnist-cnn.json');
+  await page.getByRole('button', { name: 'Load a trained one' }).click();
+  await expect(page.locator('#model-provenance')).toContainText('MNIST small CNN, pretrained');
+  await expect(page.locator('#guess')).toBeHidden();
+});

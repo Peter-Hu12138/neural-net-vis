@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Raster Net Lab</title>
     <meta name="description" content="Build a small neural network, train it in the browser on digits, clothes, photos or 2-D and 3-D points, and inspect every weight, gradient and decision boundary." />
+    <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=IBM+Plex+Mono:wght@400;500;600&display=swap" />
@@ -12,12 +13,16 @@
   <body>
     <div class="page">
       <header class="masthead">
-        <h1 class="wordmark">Raster<span class="wordmark-dot" aria-hidden="true"></span></h1>
-        <p class="tagline">Build a neural network, train it on digits, clothes, photos or points, and watch every weight, gradient and decision boundary move.</p>
+        <h1 class="wordmark"><span class="wordmark-text">Raster</span><span class="wordmark-dot" aria-hidden="true"></span></h1>
+        <div class="intro">
+          <p class="tagline">Build a neural network, train it on digits, clothes, photos or points, and watch every weight, gradient and decision boundary move.</p>
+          <div class="start" id="start"></div>
+        </div>
         <dl class="facts" id="facts">
           <div><dt>Dataset</dt><dd id="fact-data">MNIST, loading…</dd></div>
           <div><dt>Input</dt><dd id="fact-input">28 × 28 px, grey</dd></div>
           <div><dt>Engine</dt><dd id="fact-engine">Starting…</dd></div>
+          <div><dt>Logo</dt><dd id="fact-logo">Starting…</dd></div>
         </dl>
       </header>
 

@@ -127,7 +127,12 @@ function freshWords(net: Network, copied: boolean[]): string {
   return `new ${list} layer${n === 1 ? '' : 's'}`;
 }
 
-export function mountModelPanel(): void {
+export interface ModelPanel {
+  /** Loads a pretrained model as its Load button does. Resolves to null, or to what went wrong. */
+  loadPretrained(id: string): Promise<string | null>;
+}
+
+export function mountModelPanel(): ModelPanel {
   const root = $('models');
   root.classList.add('models');
 
@@ -880,9 +885,22 @@ export function mountModelPanel(): void {
   store.on('data', renderProv);
   store.on('metrics', renderProv);
   store.on('status', renderProv);
-  void loadZoo().then(renderExplain);
+  let listed = loadZoo();
+  void listed.then(renderExplain);
   void fetchTransfer().then((t) => {
     transfer = t;
     renderExplain();
   });
+
+  return {
+    async loadPretrained(id) {
+      await listed;
+      if (!zoo) await (listed = loadZoo()); // the list failed to load before: try once more
+      const entry = zoo?.find((z) => z.id === id);
+      if (!entry) return zooError ?? `There is no pretrained model called ${id}.`;
+      if (busy) return 'Another model is still loading.';
+      await fromZoo(entry, 'load');
+      return message?.error ? message.text : null;
+    },
+  };
 }
