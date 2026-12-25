@@ -5,9 +5,9 @@
   --surface: #ffffff;
   --ink: #0c0c0b;
   --ink-2: #3f3f3b;
-  --muted: #74746d;
+  --muted: #6d6d66;
   --hair: #d6d6cf;
-  --accent: #e3120b;
+  --accent: #de110a;
   --neg: #1747d1;
   --on-accent: #ffffff;
   /* Class identity in scatter plots, drawn as numeral glyphs (the numeral carries identity, colour
@@ -134,6 +134,11 @@ select {
   padding-block: 20px 56px;
 }
 
+/* The sections are empty until the script has filled them: until then only the masthead shows. */
+.page:not(.is-ready) > :not(.masthead) {
+  visibility: hidden;
+}
+
 /* ── Masthead ─────────────────────────────────────────── */
 
 .masthead {
@@ -211,6 +216,20 @@ select {
   margin: 0;
   font-family: var(--mono);
   font-size: 13px;
+}
+
+@media (max-width: 720px) {
+  /* Two facts are enough here. Each keeps room for its longest text, so that nothing below jumps. */
+  .facts {
+    gap: 4px 40px;
+  }
+  .facts div:has(#fact-input),
+  .facts div:has(#fact-engine) {
+    display: none;
+  }
+  .facts dd {
+    min-height: 2lh;
+  }
 }
 
 /* ── Control bar ──────────────────────────────────────── */
@@ -715,6 +734,12 @@ select {
   background: var(--surface);
   cursor: pointer;
   display: block;
+}
+
+.thumb-frame {
+  width: 34px;
+  height: 34px;
+  border: 1.5px solid var(--hair);
 }
 
 .thumb canvas {

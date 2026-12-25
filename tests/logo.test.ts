@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { FREQS, HIDDEN, LogoNet, type Picture } from '../src/logo/logoNet';
+import { Learner, Studio, type Drawing, type Lesson } from '../src/logo/learner';
+import { FREQS, HIDDEN, LogoNet, WEIGHTS, type Picture } from '../src/logo/logoNet';
 
 /** A picture with letter-like detail: an E and an O, 3 pixels thick, on a 48 × 20 field. */
 function letters(): Picture {
@@ -22,7 +23,8 @@ describe('the network behind the logo', () => {
     const l = new LogoNet(letters());
     expect(l.net.blocks.map((b) => b.kind)).toEqual(['dense', 'dense']);
     expect(l.net.paramCount).toBe(2 * FREQS * HIDDEN + HIDDEN + 2 * HIDDEN + 2);
-    expect(l.net.paramCount).toBe(2146); // the figure the page quotes in its tooltip
+    expect(l.net.paramCount).toBe(2146);
+    expect(WEIGHTS).toBe(2146); // the figure the page quotes in its tooltip
   });
 
   it('learns to draw letters it could only guess at first', () => {
@@ -74,5 +76,101 @@ describe('the network behind the logo', () => {
     };
     expect(run(4)).toEqual(run(4));
     expect(run(4)).not.toEqual(run(5));
+  });
+});
+
+/** Dots at the centre of every pixel. */
+function centres({ w, h }: Picture): Float32Array {
+  const xy = new Float32Array(2 * w * h);
+  for (let i = 0; i < w * h; i++) {
+    xy[2 * i] = ((i % w) + 0.5) / w;
+    xy[2 * i + 1] = (Math.floor(i / w) + 0.5) / w;
+  }
+  return xy;
+}
+const lesson = (over: Partial<Lesson> = {}): Lesson => ({ picture: letters(), seed: 1, dots: centres(letters()), quiet: false, ...over });
+/** Share of the pixels a drawing gets right. */
+const right = (d: Drawing) => {
+  const { ink } = letters();
+  let ok = 0;
+  d.prob.forEach((p, i) => (ok += (p > 0.5 ? 1 : 0) === ink[i] ? 1 : 0));
+  return ok / ink.length;
+};
+
+describe('the lessons behind the logo', () => {
+  it('shows the drawing as it gets better, and the finished one last', () => {
+    const learner = new Learner(lesson());
+    const shown: { right: number; acc: number; done: boolean }[] = [];
+    for (let i = 0; i < 100_000 && !learner.done; i++) {
+      const d = learner.turn(5);
+      if (d) shown.push({ right: right(d), acc: d.acc, done: d.done });
+    }
+    expect(shown.length).toBeGreaterThan(5);
+    expect(shown[0].right).toBeLessThan(0.8);
+    expect(shown.filter((s) => s.done)).toHaveLength(1);
+    const end = shown.at(-1)!;
+    expect(end.done).toBe(true);
+    expect(end.right).toBeGreaterThan(0.99);
+    expect(end.acc).toBeCloseTo(end.right, 6); // measured on the very same pixels
+  });
+
+  it('shows only the finished drawing when asked to be quiet, and draws it again at other dots', () => {
+    const learner = new Learner(lesson({ quiet: true }));
+    const shown: Drawing[] = [];
+    while (!learner.done) {
+      const d = learner.turn(50);
+      if (d) shown.push(d);
+    }
+    expect(shown).toHaveLength(1);
+    expect(right(shown[0])).toBeGreaterThan(0.99);
+    const first = Array.from(shown[0].prob);
+    const some = learner.at(centres(letters()).slice(0, 200));
+    expect(some.done).toBe(true);
+    expect(Array.from(some.prob)).toEqual(first.slice(0, 100));
+  });
+
+  /** A studio whose turns come when the test says so. */
+  function studio() {
+    const turns: (() => void)[] = [];
+    const sent: { id: number; done: boolean }[] = [];
+    const s = new Studio((id, d) => sent.push({ id, done: d.done }), (turn) => void turns.push(turn), 50);
+    const run = (n: number) => {
+      for (let i = 0; i < n && turns.length; i++) turns.shift()!();
+    };
+    return { s, turns, sent, run };
+  }
+
+  it('drops a lesson for a newer one, with one turn on its way at any time', () => {
+    const { s, turns, sent, run } = studio();
+    s.handle({ type: 'learn', id: 1, lesson: lesson() });
+    run(6);
+    s.handle({ type: 'learn', id: 2, lesson: lesson({ seed: 2 }) });
+    expect(turns).toHaveLength(1);
+    const before = sent.length;
+    run(100_000);
+    expect(sent.slice(0, before).every((d) => d.id === 1 && !d.done)).toBe(true);
+    expect(sent.slice(before).every((d) => d.id === 2)).toBe(true);
+    expect(sent.at(-1)).toEqual({ id: 2, done: true });
+    expect(turns).toHaveLength(0); // nothing goes on behind a finished drawing
+  });
+
+  it('rests while nobody can see it, and carries on afterwards', () => {
+    const { s, turns, sent, run } = studio();
+    s.handle({ type: 'learn', id: 1, lesson: lesson() });
+    run(4);
+    s.handle({ type: 'awake', on: false });
+    run(10);
+    const before = sent.length;
+    expect(turns).toHaveLength(0);
+    run(10);
+    expect(sent).toHaveLength(before);
+    s.handle({ type: 'awake', on: true });
+    run(100_000);
+    expect(sent.at(-1)).toEqual({ id: 1, done: true });
+    // A finished drawing still answers to other dots, asleep or awake.
+    s.handle({ type: 'awake', on: false });
+    s.handle({ type: 'dots', dots: centres(letters()).slice(0, 20) });
+    expect(sent.at(-1)).toEqual({ id: 1, done: true });
+    expect(turns).toHaveLength(0);
   });
 });

@@ -266,13 +266,13 @@ export function mountCharts(): void {
   };
 
   const drawnCharts = new Map<HTMLCanvasElement, Drawn>();
-  /** Section on screen (canvases are only drawn then; the text always follows). */
+  /** Section on screen (once there are curves, canvases are only drawn then; the text always follows). */
   let inView = true;
   /** Canvases skipped while off screen, drawn on the way back in. */
   let behind = false;
 
   const render = () => {
-    const draw = inView;
+    const draw = inView || !store.points.length;
     if (!draw) behind = true;
     const p = palette();
     const info = store.info;

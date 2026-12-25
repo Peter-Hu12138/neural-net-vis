@@ -1,6 +1,6 @@
 import type { FeatureId } from '../data/features';
 import './modelPanel.css';
-import { exportModel, loadModel, readModel, setFrozen, transferModel, transferProblem } from '../actions';
+import { exportModel, loadModel, readModel, setFrozen, switches, transferModel, transferProblem } from '../actions';
 import { datasetInfo, noun, type DatasetId } from '../data/datasets';
 import type { ModelFile } from '../models/format';
 import { controlFinding, fetchIndex, fetchModel, fetchTransfer, fmtBytes, layersSummary, notMeasuredHere, sameShape, shapeWords, transferFinding, type TransferCell, type TransferReport, type ZooEntry } from '../models/zoo';
@@ -144,6 +144,7 @@ export function mountModelPanel(): ModelPanel {
   let zooError: string | null = null;
   let transfer: TransferReport | null = null;
   let busy: string | null = null; // id of the model being fetched or applied
+  let loads = 0; // the newest load takes over from one still on its way
   let progress = 0;
   let message: Message | null = null;
   let opened: { file: ModelFile; json: unknown; fileName: string } | null = null;
@@ -271,17 +272,19 @@ export function mountModelPanel(): ModelPanel {
   /** The measured transfer result for this source model and target dataset, if there is one. */
   const measuredRow = (zooId: string, to: DatasetId) => transfer?.rows.find((r) => r.from === zooId && r.to === to) ?? null;
 
-  async function apply(id: string, mode: 'load' | 'transfer', get: () => Promise<unknown>, origin: () => { source: Source; label: string }): Promise<void> {
-    if (busy) return;
+  async function apply(id: string, mode: 'load' | 'transfer', get: () => Promise<unknown>, origin: () => { source: Source; label: string }, since = switches()): Promise<void> {
+    const mine = ++loads;
     busy = id;
     progress = 0;
     message = null;
     renderAll();
     try {
       const json = await get();
+      // What the reader did last stays: another load, or other data.
+      if (mine !== loads || switches() !== since) return;
       const { file } = readModel(json);
       if (mode === 'load') {
-        await loadModel(json);
+        if (!(await loadModel(json))) return;
         const o = origin();
         settle({ kind: 'pretrained', name: file.name, dataset: file.dataset, acc: file.meta?.testAccuracy, source: o.source, label: o.label });
         say(`Loaded ${file.name}, architecture and weights, on ${store.info.name}.`);
@@ -293,15 +296,18 @@ export function mountModelPanel(): ModelPanel {
         say(`Transferred ${file.name} to ${store.info.name}. Its hidden layers are frozen, so training fits only the new output layer.`, false, unfreezeDense(o.source === 'zoo' ? id : null));
       }
     } catch (e) {
+      if (mine !== loads) return;
       say(errText(e), true);
       if (store.version !== provVersion) settle({ kind: 'random' });
     } finally {
-      busy = null;
-      renderAll();
+      if (mine === loads) {
+        busy = null;
+        renderAll();
+      }
     }
   }
 
-  const fromZoo = (entry: ZooEntry, mode: 'load' | 'transfer') =>
+  const fromZoo = (entry: ZooEntry, mode: 'load' | 'transfer', since?: number) =>
     apply(
       entry.id,
       mode,
@@ -311,6 +317,7 @@ export function mountModelPanel(): ModelPanel {
           renderProgress();
         }),
       () => ({ source: 'zoo', label: entry.id }),
+      since,
     );
 
   // ── Pretrained list ─────────────────────────────────────
@@ -900,12 +907,12 @@ export function mountModelPanel(): ModelPanel {
 
   return {
     async loadPretrained(id) {
+      const since = switches();
       await listed;
       if (!zoo) await (listed = loadZoo()); // the list failed to load before: try once more
       const entry = zoo?.find((z) => z.id === id);
       if (!entry) return zooError ?? `There is no pretrained model called ${id}.`;
-      if (busy) return 'Another model is still loading.';
-      await fromZoo(entry, 'load');
+      await fromZoo(entry, 'load', since);
       return message?.error ? message.text : null;
     },
     remember() {

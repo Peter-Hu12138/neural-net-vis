@@ -1,13 +1,15 @@
 import './logo.css';
 import { fixed } from '../analysis/stats';
-import { LogoNet, type Picture } from '../logo/logoNet';
+import { LogoClient } from '../logo/client';
+import type { Drawing } from '../logo/learner';
+import { WEIGHTS, type Picture } from '../logo/logoNet';
 import { $, h, int } from './dom';
 import { fitCanvas } from './draw';
 import { onThemeChange, palette } from './theme';
 
 /**
  * The wordmark draws itself: a small network learns the word "Raster" while the page opens (see
- * src/logo/logoNet.ts), and every dot is as large as the network is sure there is ink. The real
+ * src/logo/), and every dot is as large as the network is sure there is ink. The real
  * heading stays in the page underneath, transparent, so the layout, search engines and screen
  * readers see ordinary text; without a canvas, or before the font has loaded, it is simply shown.
  */
@@ -18,11 +20,6 @@ const MARGIN = 0.03;
 /** Dots across the word, and pixels across the picture it learns from. */
 const DOTS = 150;
 const PIXELS = 160;
-/** Milliseconds of training per frame, and the training examples after which the drawing is done. */
-const SLICE = 5;
-const EXAMPLES = 200_000;
-/** Share of the training after which the steps get small. */
-const SETTLE = 0.6;
 
 interface Box {
   left: number;
@@ -95,25 +92,25 @@ export function mountLogo(): void {
   fact.replaceChildren(say, again);
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
 
-  let logo: LogoNet | null = null;
   let seed = 1;
   let box: Box | null = null;
-  let feats: Float32Array = new Float32Array(0);
-  let prob: Float32Array = new Float32Array(0);
+  let drawing: Drawing | null = null;
   let cols = 0;
   let rows = 0;
   let pitch = 1;
-  let frame = 0;
-  let spent = 0; // milliseconds of training
   let visible = true;
 
-  /** The dots: a staggered screen, as in print, so edges in every direction look alike. */
+  /** Places the canvas over the word and lays out its dots. */
   const layout = () => {
-    if (!logo) return;
     box = measure(head, text, dot);
     pitch = box.w / DOTS;
     cols = DOTS;
     rows = Math.max(1, Math.floor(box.h / pitch));
+    canvas.style.left = `${box.left}px`;
+    canvas.style.top = `${box.top}px`;
+  };
+  /** Where the dots are: a staggered screen, as in print, so edges in every direction look alike. */
+  const dots = () => {
     const xy = new Float32Array(2 * cols * rows);
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
@@ -122,14 +119,12 @@ export function mountLogo(): void {
         xy[i + 1] = (r + 0.5) / cols;
       }
     }
-    feats = logo.features(xy);
-    prob = new Float32Array(cols * rows);
-    canvas.style.left = `${box.left}px`;
-    canvas.style.top = `${box.top}px`;
+    return xy;
   };
 
   const paint = () => {
-    if (!box) return;
+    if (!box || !drawing || drawing.prob.length !== cols * rows) return;
+    const { prob } = drawing;
     const ctx = fitCanvas(canvas, box.w, box.h);
     ctx.clearRect(0, 0, box.w, box.h);
     ctx.fillStyle = palette().ink;
@@ -150,84 +145,34 @@ export function mountLogo(): void {
     ctx.fill();
   };
 
-  const redraw = () => {
-    if (!logo) return;
-    logo.ink(feats, prob);
+  const net = new LogoClient((d) => {
+    drawing = d;
     paint();
-  };
-
-  const done = () => {
-    frame = 0;
-    redraw();
-    say.textContent = `a neural network, trained in ${fixed(spent / 1000, 1)} s`;
-    fact.title = `${int(logo!.net.paramCount)} weights. In goes the position of a dot, out comes how sure the network is that there is ink. It uses the same code as the lab below.`;
-    again.hidden = false;
-    canvas.dataset.state = 'done';
-    canvas.dataset.acc = logo!.accuracy().toFixed(4);
-  };
-
-  let row = 0;
-  const step = () => {
-    if (!logo) return;
-    if (!visible || document.hidden) {
-      frame = 0; // carries on when the heading is on screen again
+    head.classList.add('is-drawn');
+    if (!d.done) {
+      say.textContent = `a neural network learning to draw, ${fixed(100 * d.acc, 0)}%`;
       return;
     }
-    const t0 = performance.now();
-    // Slowly at first, so the grey field, the first smudges and the letters can be seen in turn.
-    const most = Math.max(1, Math.round(logo.seen / 700));
-    let b = 0;
-    if (logo.seen > SETTLE * EXAMPLES) logo.settle();
-    do {
-      logo.train(1);
-      b++;
-    } while (b < most && performance.now() - t0 < SLICE);
-    spent += performance.now() - t0;
-    // The picture is refreshed a third at a time, so no frame does more than a few milliseconds.
-    const band = Math.ceil(rows / 3);
-    logo.ink(feats, prob, row * cols, Math.min(rows, row + band) * cols);
-    row += band;
-    if (row >= rows) {
-      row = 0;
-      paint();
-      if (frame % 8 < 3) say.textContent = `a neural network learning to draw, ${fixed(100 * logo.accuracy(), 0)}%`;
-    }
-    if (logo.seen >= EXAMPLES) done();
-    else frame = requestAnimationFrame(step);
-  };
+    say.textContent = `a neural network, trained in ${fixed(d.spent / 1000, 1)} s`;
+    fact.title = `${int(WEIGHTS)} weights. In goes the position of a dot, out comes how sure the network is that there is ink. It uses the same code as the lab below.`;
+    again.hidden = false;
+    canvas.dataset.state = 'done';
+    canvas.dataset.acc = d.acc.toFixed(4);
+  });
 
   const start = () => {
-    cancelAnimationFrame(frame);
     const b = measure(head, text, dot);
     const pic = picture(text, b);
     if (!pic) {
       fact.parentElement!.hidden = true;
       return;
     }
-    logo = new LogoNet(pic, seed);
-    spent = 0;
-    row = 0;
     again.hidden = true;
     canvas.dataset.state = 'learning';
     layout();
     if (!canvas.isConnected) head.append(canvas);
-    if (calm.matches) {
-      // No animation: train out of sight, in short slices, and show the finished drawing.
-      const quiet = () => {
-        const t0 = performance.now();
-        if (logo!.seen > SETTLE * EXAMPLES) logo!.settle();
-        while (logo!.seen < EXAMPLES && performance.now() - t0 < 8) logo!.train(4);
-        spent += performance.now() - t0;
-        if (logo!.seen < EXAMPLES) return void setTimeout(quiet, 8);
-        head.classList.add('is-drawn');
-        done();
-      };
-      quiet();
-      return;
-    }
-    redraw();
-    head.classList.add('is-drawn');
-    frame = requestAnimationFrame(step);
+    // Without animation, the network learns out of sight and only the finished drawing is shown.
+    net.learn({ picture: pic, seed, dots: dots(), quiet: calm.matches });
   };
 
   const replay = () => {
@@ -240,14 +185,15 @@ export function mountLogo(): void {
   let width = 0;
   new ResizeObserver(() => {
     const w = text.getBoundingClientRect().width;
-    if (!logo || Math.abs(w - width) < 0.5) return;
+    if (!box || Math.abs(w - width) < 0.5) return;
     width = w;
+    const before = rows;
     layout();
-    redraw();
+    // The word only changes its size: the same dots, drawn larger or smaller.
+    if (rows !== before) net.dots(dots());
+    else paint();
   }).observe(head);
-  const wake = () => {
-    if (logo && !frame && visible && !document.hidden && canvas.dataset.state === 'learning' && !calm.matches) frame = requestAnimationFrame(step);
-  };
+  const wake = () => net.awake(visible && !document.hidden);
   new IntersectionObserver((es) => {
     visible = es[es.length - 1].isIntersecting;
     wake();

@@ -2,7 +2,7 @@ import { play } from '../actions';
 import { noun, type DatasetId } from '../data/datasets';
 import { store } from '../store';
 import { openTour } from '../tour/route';
-import { $, clear, h, pct } from './dom';
+import { $, h, pct } from './dom';
 import type { ModelPanel } from './modelPanel';
 
 /**
@@ -30,10 +30,10 @@ let stopSettling: () => void = () => {};
  * draws itself once on screen, a model's name), so the target is checked again for a moment after
  * arriving, unless the reader starts scrolling themselves.
  */
-export function goTo(id: string): void {
+export function goTo(id: string, atOnce = false): void {
   stopSettling();
   const el = $(id);
-  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const calm = atOnce || matchMedia('(prefers-reduced-motion: reduce)').matches;
   el.scrollIntoView({ behavior: calm ? 'auto' : 'smooth', block: 'start' });
   let last = NaN;
   let still = 0;
@@ -104,30 +104,34 @@ export function guessNotice(): HTMLElement {
   return box;
 }
 
+/**
+ * Goes to the pad with a network that reads digits. One that already does stays; anything else
+ * makes way for the trained one.
+ */
+async function drawDigits(atOnce = false): Promise<void> {
+  goTo('draw', atOnce);
+  const last = store.evals[store.evals.length - 1];
+  if (store.dataset !== 'mnist' || !last || last.acc < 0.9) await loadTrained('mnist');
+}
+
+/**
+ * The two ways in. They are links of the page itself (index.html): their addresses, #tour and
+ * #draw, can be copied and opened anywhere, and a click before this script is there counts too.
+ */
 export function mountStart(panel: ModelPanel): void {
   models = panel;
-  const root = $('start');
   const bar = $('bar');
-  clear(root);
-  const draw = h('button', { type: 'button', class: 'btn', id: 'start-draw', title: 'Loads a network trained on handwritten digits and goes to the drawing pad' }, 'Draw a digit');
-  draw.addEventListener('click', async () => {
-    goTo('draw');
-    // A network that already reads digits stays; anything else makes way for the trained one.
-    const last = store.evals[store.evals.length - 1];
-    if (store.dataset === 'mnist' && last && last.acc > 0.9) return;
-    draw.disabled = true;
-    await loadTrained('mnist');
-    draw.disabled = false;
-  });
-  // A real link, so that its address can be copied and opened anywhere.
-  const tour = h('a', { class: 'btn btn-solid', id: 'start-tour', href: '#tour', title: 'The basics in seven steps, live on this page' }, 'Take the tour');
-  tour.addEventListener('click', (e) => {
-    if (e.ctrlKey || e.metaKey || e.shiftKey) return;
-    e.preventDefault();
-    void openTour();
-  });
-  root.append(tour, draw);
-
   // Sections stop below the sticky bar, whose height depends on how it wraps.
-  new ResizeObserver(() => document.documentElement.style.setProperty('--bar-h', `${Math.round(bar.offsetHeight)}px`)).observe(bar);
+  const measure = () => document.documentElement.style.setProperty('--bar-h', `${Math.round(bar.offsetHeight)}px`);
+  measure();
+  new ResizeObserver(measure).observe(bar);
+  const follow = (id: string, go: () => void) =>
+    $(id).addEventListener('click', (e) => {
+      if (e.ctrlKey || e.metaKey || e.shiftKey) return;
+      e.preventDefault();
+      go();
+    });
+  follow('start-tour', () => void openTour());
+  follow('start-draw', () => void drawDigits());
+  if (location.hash === '#draw') void drawDigits(true);
 }

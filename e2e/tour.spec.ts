@@ -213,6 +213,34 @@ test('step 6: it reads the digit it draws itself, and yours', async ({ page }) =
   await expect(page.locator('#tour-readings')).toContainText('in your drawing');
 });
 
+test('a trained network that arrives late does not barge into the step the reader has gone back to', async ({ page }) => {
+  // Its file is held back, as on a slow connection.
+  let release = () => {};
+  const held = new Promise<void>((go) => (release = go));
+  await page.route('**/models/mnist-cnn.json', async (route) => {
+    await held;
+    await route.continue();
+  });
+  const dataset = () => page.evaluate(() => (window as unknown as Win).raster.store.dataset);
+  const title = page.locator('#tour-title');
+  await openAt(page, 5);
+  await expect.poll(dataset).toBe('circle');
+  for (const [key, t] of [['ArrowRight', 'Look for strokes'], ['ArrowLeft', 'Don’t memorise'], ['ArrowRight', 'Look for strokes'], ['ArrowLeft', 'Don’t memorise']]) {
+    await page.keyboard.press(key);
+    await expect(title).toHaveText(t);
+  }
+  const came = page.waitForResponse(/mnist-cnn\.json$/);
+  release();
+  await (await came).finished();
+  await page.waitForTimeout(800);
+  expect(await dataset()).toBe('circle');
+  await expect(page.locator('.bd-plane').first()).toBeVisible();
+  // Asked for again, it comes.
+  await page.keyboard.press('ArrowRight');
+  await expect(page.locator('#tour-readings')).toContainText('in this test digit', { timeout: 60_000 });
+  expect(await figure(page, 0)).toBe(7);
+});
+
 test('the last page leads into the lab’s sections, and the scene stays there', async ({ page }) => {
   await openAt(page, 6);
   await expect(page.locator('#tour-readings')).toContainText('in this test digit', { timeout: 60_000 });

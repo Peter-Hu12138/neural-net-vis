@@ -341,7 +341,7 @@ test('DATA-6: while CIFAR-10 loads, the MNIST digit is no longer the current inp
   });
   await page.waitForTimeout(300);
   expect(await store<unknown>(page, 's.probe')).toBeNull();
-  await expect(page.locator('#netview .probe-caption')).toHaveText('');
+  await expect(page.locator('#netview .probe-caption')).toHaveText('Loading…');
   await expect(page.locator('#backprop .bp-sample')).not.toContainText('digit');
   release();
   await page.waitForFunction(() => !!(window as unknown as { raster: Raster }).raster.store.data, null, { timeout: 60_000 });

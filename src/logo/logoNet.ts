@@ -24,6 +24,8 @@ export interface Picture {
 /** Random frequencies, hidden units, and the spread of the frequencies (half cycles across half the width). */
 export const FREQS = 32;
 export const HIDDEN = 32;
+/** Weights and biases of the network. */
+export const WEIGHTS = (2 * FREQS + 1) * HIDDEN + (HIDDEN + 1) * 2;
 const SPREAD = 8;
 const BATCH = 32;
 /** Learning rate, and the smaller one for the finish: large steps keep shaking the letters' edges. */
@@ -108,12 +110,12 @@ export class LogoNet {
     for (let i = from; i < to; i++) out[i] = this.net.forward(features.subarray(i * F, (i + 1) * F))[1];
   }
 
-  /** Share of the picture's pixels the network gets right. */
-  accuracy(): number {
+  /** Share of the picture's pixels the network gets right, or of every so many of them. */
+  accuracy(every = 1): number {
     const F = 2 * FREQS;
     const n = this.pic.ink.length;
     let ok = 0;
-    for (let i = 0; i < n; i++) if (argmax(this.net.forward(this.x.subarray(i * F, (i + 1) * F))) === this.pic.ink[i]) ok++;
-    return ok / n;
+    for (let i = 0; i < n; i += every) if (argmax(this.net.forward(this.x.subarray(i * F, (i + 1) * F))) === this.pic.ink[i]) ok++;
+    return ok / Math.ceil(n / every);
   }
 }

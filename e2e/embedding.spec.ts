@@ -20,6 +20,7 @@ type Raster = {
     emit(ev: string): void;
   };
   analysis: { run(channel: string, kind: string, params: unknown): Promise<{ pca?: { components: Float32Array } }> };
+  actions: { applyWeights(weights: Float32Array[]): void };
 };
 
 const raster = <T>(page: Page, fn: (r: Raster) => T) => page.evaluate(`(${fn.toString()})(window.raster)`) as Promise<T>;
@@ -498,9 +499,9 @@ test('orientation across steps, manual weight updates, Reset and a dead layer', 
   // EMB-6 / F4: a layer whose units are all switched off for every digit. The map says why it is
   // empty instead of drawing one blob with "−0.0000" ticks.
   await raster(page, (r) => {
-    r.store.net.blocks[2].b.fill(-100);
-    r.store.weightsRev++;
-    r.store.emit('weights');
+    const w = r.store.net.blocks.flatMap((b) => [b.W.slice(), b.b.slice()]);
+    w[5].fill(-100); // the third layer's biases
+    r.actions.applyWeights(w);
   });
   await expect(canvas(page)).toHaveAttribute('aria-label', /Every digit gives the same values at this layer/, { timeout: 30_000 });
   await settled(page);

@@ -61,6 +61,10 @@ export function mountBoundary(): void {
 
   const lead = h('p', { class: 'hint bd-lead' });
   const key = h('div', { class: 'bd-key', role: 'list', 'aria-label': 'Key' });
+  let testKey: HTMLElement | null = null;
+  onBoundaryOpts(() => {
+    if (testKey) testKey.hidden = !boundaryOpts.showTest;
+  });
   const controls = h(
     'div',
     { class: 'bd-controls' },
@@ -136,10 +140,12 @@ export function mountBoundary(): void {
     // Each class has a shape as well as a colour; the fill tells the split.
     const item = (...kids: (Node | string)[]) => h('span', { class: 'bd-key-item', role: 'listitem' }, ...kids);
     const neutral = { color: 'var(--muted)' };
+    testKey = item(markSvg(0, 'test', neutral), 'Test: outline');
+    testKey.hidden = !boundaryOpts.showTest;
     key.append(
       ...info.classes.map((name, k) => item(markSvg(k, 'train', { size: 13 }), name)),
       item(markSvg(0, 'train', neutral), 'Training: filled'),
-      item(markSvg(0, 'test', neutral), 'Test: outline'),
+      testKey,
       item(markSvg(0, 'custom', { ...neutral, size: 13 }), 'Yours: heavy outline'),
       item(h('i', { class: 'bd-mark is-probe', 'aria-hidden': 'true' }), 'Current input'),
     );

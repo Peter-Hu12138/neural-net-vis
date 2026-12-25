@@ -1,4 +1,4 @@
-import { pause, play, setPace, setProbe, setScene, setSpec } from '../actions';
+import { pause, play, setDataset, setPace, setProbe, setScene, setSpec } from '../actions';
 import { fixed, sig } from '../analysis/stats';
 import { argmax } from '../nn/network';
 import { store } from '../store';
@@ -267,7 +267,7 @@ export function makeSteps(lab: Lab): Step[] {
       stage: 'valley',
       title: 'Walk downhill',
       text: () => [
-        'How did training find those 32 numbers? It followed the loss, a single number that says how wrong the network is. The curve shows the loss for every value of the most important weight. That weight has just been set to 0, and the map broke with it.',
+        'How did training find those 32 numbers? It followed the loss, a single number that says how wrong the network is. The curve shows the loss for every value of one weight, the one that matters most in the first layer. It has just been set to 0, and the map shows the damage.',
         'The slope says which way is down. Training takes a small step that way, for all weights at once, again and again. Backpropagation finds the slopes: the chain rule, worked from the loss back to the first layer.',
       ],
       formula: `${V('w')} ← ${V('w')} − ${V('η')} · ∂${V('L')}/∂${V('w')}`,
@@ -398,6 +398,8 @@ export function makeSteps(lab: Lab): Step[] {
         lab.pad.clear();
         const last = store.evals.at(-1);
         if (store.dataset === 'mnist' && last && last.acc > 0.9) return;
+        // The pad comes on stage at once; the test digits and the network follow. Drawing works without the former.
+        if (store.dataset !== 'mnist') setDataset('mnist').catch(console.error);
         const problem = await lab.digits();
         if (problem && alive()) return problem;
       },

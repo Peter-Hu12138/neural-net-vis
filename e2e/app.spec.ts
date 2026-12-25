@@ -6,6 +6,8 @@ import { expect, test, type Page } from '@playwright/test';
  */
 
 const SHOTS = 'docs/screenshots';
+/** Element screenshots without the sticky training bar drawn across them, or a stray tooltip. */
+const SHOT_STYLE = '.bar { visibility: hidden !important; } #tip { display: none !important; }';
 
 type Raster = {
   store: {
@@ -57,8 +59,22 @@ async function trainUntil(page: Page, pred: string, timeout = 60_000) {
   await page.waitForFunction(() => !(window as unknown as { raster: Raster }).raster.store.status?.running);
 }
 
+/** The pad's place on the screen, in the middle and clear of the sticky bar, once nothing moves any more. */
+async function padAtRest(page: Page) {
+  const el = page.locator('.pad');
+  await el.evaluate((e) => e.scrollIntoView({ block: 'center' }));
+  let box = (await el.boundingBox())!;
+  for (let still = 0; still < 3; ) {
+    await page.waitForTimeout(100);
+    const now = (await el.boundingBox())!;
+    still = now.y === box.y && now.height === box.height ? still + 1 : 0;
+    box = now;
+  }
+  return box;
+}
+
 async function drawSeven(page: Page) {
-  const pad = (await page.locator('.pad').boundingBox())!;
+  const pad = await padAtRest(page);
   const at = (fx: number, fy: number) => [pad.x + pad.width * fx, pad.y + pad.height * fy] as const;
   await page.mouse.move(...at(0.28, 0.24));
   await page.mouse.down();
@@ -101,7 +117,7 @@ test('play, pause and resume training; curves and confusion matrix fill in', asy
   expect(evals.at(-1)!).toBeGreaterThan(0.7);
   await expect(page.locator('.kpi').nth(3).locator('b')).toContainText('%');
   await expect(page.locator('#curves')).toContainText('Most confused');
-  await page.locator('#training').screenshot({ path: `${SHOTS}/02-training-curves.png` });
+  await page.locator('#training').screenshot({ path: `${SHOTS}/02-training-curves.png`, style: SHOT_STYLE });
 });
 
 test('Step trains one batch; +1 Epoch stops exactly at the epoch boundary', async ({ page }) => {
@@ -146,7 +162,7 @@ test('architecture builder: add, edit, remove layers and presets', async ({ page
   expect(spec).toEqual(['conv:relu', 'conv:relu', 'dense:relu', 'dense:sigmoid']);
   const params = await page.locator('.builder-foot b').textContent();
   expect(Number(params!.replace(/,/g, ''))).toBeGreaterThan(1000);
-  await page.locator('#architecture').screenshot({ path: `${SHOTS}/03-builder.png` });
+  await page.locator('#architecture').screenshot({ path: `${SHOTS}/03-builder.png`, style: SHOT_STYLE });
 
   for (const preset of ['Softmax', 'MLP', 'LeNet-ish', 'Small CNN']) {
     await page.getByRole('button', { name: preset, exact: true }).click();
@@ -166,7 +182,7 @@ test('weights view switches between heatmap, Hinton, numbers and histogram', asy
     await page.waitForTimeout(150);
     expect(await raster(page, (r) => r.store.mode)).toBe(file);
     shots.push(await canvas.screenshot());
-    await page.locator('#weights').screenshot({ path: `${SHOTS}/04-weights-${file}.png` });
+    await page.locator('#weights').screenshot({ path: `${SHOTS}/04-weights-${file}.png`, style: SHOT_STYLE });
   }
   for (let i = 1; i < shots.length; i++) expect(shots[i].equals(shots[i - 1])).toBe(false);
 
@@ -174,7 +190,7 @@ test('weights view switches between heatmap, Hinton, numbers and histogram', asy
   await page.locator('#inspector').getByRole('button', { name: 'Heatmap' }).click();
   await page.selectOption('#insp-layer', '2');
   expect(await raster(page, (r) => r.store.selected)).toBe(2);
-  await page.locator('#weights').screenshot({ path: `${SHOTS}/04-weights-dense-templates.png` });
+  await page.locator('#weights').screenshot({ path: `${SHOTS}/04-weights-dense-templates.png`, style: SHOT_STYLE });
   // Hover across the Conv 1 column of the network diagram until a feature map's tooltip shows,
   // then click it: the inspector jumps to that layer and filter.
   await page.locator('#netview .canvas-box canvas').scrollIntoViewIfNeeded();
@@ -220,7 +236,7 @@ test('drawing pad classifies live while drawing and can add the drawing to train
   expect(await page.locator('.pred-conf').textContent()).not.toBe(mid);
   expect(await raster(page, (r) => r.store.probe?.key)).toBe('draw');
   await expect(page.locator('.probe-caption')).toHaveText('Your drawing');
-  await page.locator('#draw').screenshot({ path: `${SHOTS}/05-draw.png` });
+  await page.locator('#draw').screenshot({ path: `${SHOTS}/05-draw.png`, style: SHOT_STYLE });
 
   await page.locator('.add-train .chip', { hasText: '7' }).click();
   await expect(page.locator('.add-train .hint')).toContainText('Added as a 7');
@@ -274,7 +290,7 @@ test('uploaded images are converted to 28×28, classified and can join the train
   await row.getByRole('button', { name: 'Train on it' }).click();
   await expect(row.locator('.tag')).toHaveText('In training set');
   expect(await raster(page, (r) => r.store.custom.map((c) => c.y))).toEqual([3]);
-  await page.locator('#data').screenshot({ path: `${SHOTS}/06-data-uploads.png` });
+  await page.locator('#data').screenshot({ path: `${SHOTS}/06-data-uploads.png`, style: SHOT_STYLE });
 
   // Removing it from the "In the training set" grid updates the upload row too.
   await page.locator('#datapanel .sample-grid').nth(1).locator('.thumb').click();
@@ -303,11 +319,11 @@ test('backprop walkthrough steps through every stage and applies the update', as
     await expect(page.locator('.bp-main .formula').first()).toBeVisible();
     const hl = await raster(page, (r) => r.store.highlight);
     expect(hl, 'network diagram highlights the active layer').not.toBeNull();
-    if (title === 'Conv 1: convolution') await page.locator('#backprop').screenshot({ path: `${SHOTS}/07-backprop-conv-forward.png` });
-    if (title === 'Softmax') await page.locator('#backprop').screenshot({ path: `${SHOTS}/07-backprop-softmax.png` });
-    if (title === 'Gradient at the logits') await page.locator('#backprop').screenshot({ path: `${SHOTS}/07-backprop-output-gradient.png` });
-    if (title === 'Conv 2: back through max-pool') await page.locator('#backprop').screenshot({ path: `${SHOTS}/07-backprop-pool-backward.png` });
-    if (title === 'Conv 1: gradients') await page.locator('#backprop').screenshot({ path: `${SHOTS}/07-backprop-conv-gradients.png` });
+    if (title === 'Conv 1: convolution') await page.locator('#backprop').screenshot({ path: `${SHOTS}/07-backprop-conv-forward.png`, style: SHOT_STYLE });
+    if (title === 'Softmax') await page.locator('#backprop').screenshot({ path: `${SHOTS}/07-backprop-softmax.png`, style: SHOT_STYLE });
+    if (title === 'Gradient at the logits') await page.locator('#backprop').screenshot({ path: `${SHOTS}/07-backprop-output-gradient.png`, style: SHOT_STYLE });
+    if (title === 'Conv 2: back through max-pool') await page.locator('#backprop').screenshot({ path: `${SHOTS}/07-backprop-pool-backward.png`, style: SHOT_STYLE });
+    if (title === 'Conv 1: gradients') await page.locator('#backprop').screenshot({ path: `${SHOTS}/07-backprop-conv-gradients.png`, style: SHOT_STYLE });
     if (i < titles.length - 1) await page.getByRole('button', { name: 'Next →' }).click();
   }
   expect(seen.map((s) => s.trim())).toEqual(titles.map((t) => t.replace(/^\d+/, '').trim()));
@@ -321,7 +337,7 @@ test('backprop walkthrough steps through every stage and applies the update', as
   await expect(page.locator('#bplab .notice')).toContainText('Applied');
   const w1 = await raster(page, (r) => Array.from(r.store.net.getWeights().at(-2)!.slice(0, 50)));
   expect(w1).not.toEqual(w0);
-  await page.locator('#backprop').screenshot({ path: `${SHOTS}/07-backprop-update.png` });
+  await page.locator('#backprop').screenshot({ path: `${SHOTS}/07-backprop-update.png`, style: SHOT_STYLE });
 
   // Arrow keys navigate; numbers mode prints small tensors as values.
   await page.locator('.steps li:not(.phase) button').first().click();
@@ -329,7 +345,7 @@ test('backprop walkthrough steps through every stage and applies the update', as
   await expect(page.locator('.bp-title h3')).toHaveText('Conv 1: convolution');
   await page.locator('#inspector').getByRole('button', { name: 'Numbers' }).click();
   await page.locator('.steps li:not(.phase) button', { hasText: 'Softmax' }).click();
-  await page.locator('#backprop').screenshot({ path: `${SHOTS}/07-backprop-softmax-numbers.png` });
+  await page.locator('#backprop').screenshot({ path: `${SHOTS}/07-backprop-softmax-numbers.png`, style: SHOT_STYLE });
 });
 
 test('backprop asks for a target when the input is an unlabeled drawing', async ({ page }) => {
@@ -359,7 +375,6 @@ test('phone width: single column, no sideways scrolling, drawing still works', a
   await open(page);
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(overflow).toBeLessThanOrEqual(0);
-  await page.locator('#draw').scrollIntoViewIfNeeded();
   await drawSeven(page);
   await expect(page.locator('.pred-digit')).not.toHaveText('?');
   await page.screenshot({ path: `${SHOTS}/09-phone.png`, fullPage: false });

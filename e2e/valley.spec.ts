@@ -91,7 +91,8 @@ test('three rates: one crawls, one walks, one leaps past the floor', async ({ pa
     await page.click(`[data-rate=${pace}]`);
     if (pace === 'leap') {
       await page.click('#valley-step');
-      await expect(page.locator('#valley-say')).toContainText('Loss');
+      // From some starts the far wall is higher than where the step began, and the page says so.
+      await expect(page.locator('#valley-say')).toHaveText(/^(Loss|The loss went up,) /);
       expect(Math.abs(await num(page, WEIGHT))).toBeGreaterThan(home);
       continue;
     }

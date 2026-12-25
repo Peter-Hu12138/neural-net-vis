@@ -64,7 +64,7 @@ for (const [name, size] of [['desktop', { width: 1440, height: 900 }], ['phone',
     await page.setViewportSize(size);
     await page.goto('/');
     await expect(page.locator('#guess')).toContainText(/This network is untrained\. It gets \d+\.\d% of the test digits right/);
-    await page.getByRole('button', { name: 'Draw a digit' }).click();
+    await page.getByRole('link', { name: 'Draw a digit' }).click();
     await expect(page.locator('#model-provenance')).toHaveText('MNIST small CNN, pretrained (98.7% test)');
     await expect(page.locator('#guess')).toBeHidden();
     // The section comes to rest just below the sticky bar.
@@ -76,6 +76,16 @@ for (const [name, size] of [['desktop', { width: 1440, height: 900 }], ['phone',
     expect(parseFloat((await page.locator('.pred-conf').textContent())!)).toBeGreaterThan(90);
   });
 }
+
+test('the address of the pad opens it with a network that reads digits', async ({ page }) => {
+  await page.goto('/#draw');
+  await expect(page.locator('#model-provenance')).toContainText('MNIST small CNN, pretrained');
+  await expect
+    .poll(() => page.evaluate(() => Math.round(document.getElementById('draw')!.getBoundingClientRect().top - document.getElementById('bar')!.offsetHeight)))
+    .toBe(16);
+  await drawThree(page);
+  await expect(page.locator('.pred-digit')).toHaveText('3');
+});
 
 test('an untrained network says that it guesses, and offers two ways out', async ({ page }) => {
   await page.goto('/');

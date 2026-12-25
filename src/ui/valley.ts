@@ -91,7 +91,7 @@ export function mountValley(root: HTMLElement): Valley {
   const name = h('span', { class: 'valley-name', id: 'valley-name' }, '…');
   const layerWrap = h('span');
   const another = h('button', { type: 'button', class: 'btn btn-sm', id: 'valley-another', title: 'Look at another weight of this layer' }, 'Another weight');
-  const key = h('button', { type: 'button', class: 'btn btn-sm', id: 'valley-key', title: 'Set to zero, this weight would raise the loss most' }, 'Most important');
+  const key = h('button', { type: 'button', class: 'btn btn-sm', id: 'valley-key', title: 'The weight of this layer that would raise the loss most if it were 0' }, 'Most important');
   const canvas = h('canvas', {
     class: 'valley-plot',
     role: 'slider',

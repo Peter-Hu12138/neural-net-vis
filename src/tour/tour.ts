@@ -277,11 +277,25 @@ export function createTour(lab: Lab): Tour {
     // The stage is laid out before anything on it is measured.
     await new Promise(requestAnimationFrame);
     if (!alive()) return;
-    const problem = await s.enter(alive);
+    const set = s.enter(alive);
+    if (from < 0 && s.stage !== 'digits' && s.stage !== 'contents') arrive();
+    const problem = await set;
     if (!alive()) return;
     if (problem) say.textContent = problem;
     renderTries();
     refresh();
+  };
+
+  /** On the way in, the stage stays empty until its own points are on it: the lab's data would flash by. */
+  const arrive = () => {
+    root.classList.add('is-arriving');
+    const t0 = performance.now();
+    const look = () => {
+      const drawn = store.data?.points && document.querySelector<HTMLElement>('#boundary .bd-plane')?.dataset.res;
+      if (at < 0 || drawn || performance.now() - t0 > 2000) root.classList.remove('is-arriving');
+      else requestAnimationFrame(look);
+    };
+    look();
   };
 
   const open = () => {
@@ -302,7 +316,7 @@ export function createTour(lab: Lab): Tour {
     busy = false;
     rest();
     showCode(false);
-    root.classList.remove('is-touring');
+    root.classList.remove('is-touring', 'is-arriving');
     delete root.dataset.stage;
     delete root.dataset.step;
     delete root.dataset.aside;

@@ -125,13 +125,20 @@ test('BND-2: a 3 × 256 point network gets coarser maps instead of freezing the 
   // One weights change while paused: before the fix one long task of 0.7–1.5 s.
   const lt = await longTasks(page, () => page.evaluate(() => (window as any).raster.actions.applyWeights((window as any).raster.store.net.getWeights())), 3000);
   expect(lt.max, `long tasks ${JSON.stringify(lt)}`).toBeLessThan(400);
-  await settled(page, '#boundary .bd-2d canvas.bd-plane');
-  // The maps say they are coarse, and are.
+  // On a machine several times slower than this one is likely to be, the grids give way, and say so.
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 6 });
+  for (let i = 0; i < 4; i++) {
+    await page.evaluate(() => (window as any).raster.actions.applyWeights((window as any).raster.store.net.getWeights()));
+    await settled(page, '#boundary .bd-2d canvas.bd-plane');
+    await settled(page, '#netview .canvas-box canvas');
+  }
   const res2d = Number(await page.locator('#boundary .bd-2d canvas.bd-plane').getAttribute('data-res'));
   expect(res2d).toBeLessThan(32);
   await expect(page.locator('#boundary .bd-res-note')).toBeVisible();
   await expect(page.locator('#boundary .bd-res-note')).toContainText(`${res2d} × ${res2d} grid`);
   expect(Number(await page.locator('#netview .canvas-box canvas').getAttribute('data-res'))).toBeLessThan(32);
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
   // The default network still gets the full-size picture.
   await setNet(page, ['x1', 'x2'], [dense(8, 'tanh'), dense(8, 'tanh')]);
   await settled(page, '#boundary .bd-2d canvas.bd-plane');

@@ -262,6 +262,8 @@ export function mountNetworkView(): void {
     strip.setAttribute('aria-label', `Choose the input ${noun(info)}`);
     randomBtn.textContent = `Random test ${noun(info)}`;
     if (!d) {
+      // Empty frames keep the place, so that nothing below moves when the pictures come.
+      strip.append(...info.classes.map(() => h('span', { class: 'thumb-frame', 'aria-hidden': 'true' })));
       randomBtn.disabled = true;
       return;
     }
@@ -301,7 +303,7 @@ export function mountNetworkView(): void {
   const syncStrip = () => {
     const key = store.probe?.key;
     for (const [k, b] of thumbs) b.setAttribute('aria-pressed', String(k === key));
-    caption.textContent = store.probe?.caption ?? '';
+    caption.textContent = store.probe?.caption ?? (store.data ? '' : 'Loading…');
   };
 
   let hits: Hit[] = [];

@@ -1,7 +1,10 @@
+import { breathe } from '../breathe';
 import { size } from '../nn/types';
 import { datasetInfo, type Data, type ImageDatasetId } from './datasets';
 
 const COLS = 100;
+/** Rows of pictures read from a sheet at a time: a whole sheet at once would hold up the page. */
+const BAND = 5;
 
 const url = (name: string) => `${import.meta.env.BASE_URL}data/${name}`;
 
@@ -10,28 +13,32 @@ const url = (name: string) => `${import.meta.env.BASE_URL}data/${name}`;
  * is the layout the network reads.
  */
 async function loadSheet(name: string, count: number, side: number, channels: number, out: Uint8Array, offset: number): Promise<void> {
-  const img = new Image();
-  img.src = url(name);
-  await img.decode();
+  const res = await fetch(url(name));
+  if (!res.ok) throw new Error(`${name}: HTTP ${res.status}`);
+  const sheet = await createImageBitmap(await res.blob());
   const canvas = document.createElement('canvas');
-  canvas.width = img.naturalWidth;
-  canvas.height = img.naturalHeight;
+  const width = (canvas.width = sheet.width);
+  const height = (canvas.height = BAND * side);
   const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
-  ctx.drawImage(img, 0, 0);
-  const { data, width } = ctx.getImageData(0, 0, canvas.width, canvas.height);
   const HW = side * side;
   const per = HW * channels;
-  for (let i = 0; i < count; i++) {
-    const ox = (i % COLS) * side;
-    const oy = Math.floor(i / COLS) * side;
-    const base = (offset + i) * per;
-    for (let r = 0; r < side; r++) {
-      let p = ((oy + r) * width + ox) * 4;
-      for (let c = 0; c < side; c++, p += 4) {
-        for (let ch = 0; ch < channels; ch++) out[base + ch * HW + r * side + c] = data[p + ch];
+  for (let first = 0; first < count; first += BAND * COLS) {
+    await breathe();
+    ctx.drawImage(sheet, 0, -Math.floor(first / COLS) * side);
+    const { data } = ctx.getImageData(0, 0, width, height);
+    for (let k = 0; k < Math.min(BAND * COLS, count - first); k++) {
+      const ox = (k % COLS) * side;
+      const oy = Math.floor(k / COLS) * side;
+      const base = (offset + first + k) * per;
+      for (let r = 0; r < side; r++) {
+        let p = ((oy + r) * width + ox) * 4;
+        for (let c = 0; c < side; c++, p += 4) {
+          for (let ch = 0; ch < channels; ch++) out[base + ch * HW + r * side + c] = data[p + ch];
+        }
       }
     }
   }
+  sheet.close();
 }
 
 const cache = new Map<ImageDatasetId, Promise<Data>>();

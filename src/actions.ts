@@ -158,6 +158,8 @@ export function setKeepWeights(keep: boolean): void {
 /** The full dataset as loaded; store.data may be a training subset of it. */
 let fullData: Data | null = null;
 let datasetToken = 0;
+/** Counts the switches of dataset, so that whatever is on its way can tell it has been overtaken. */
+export const switches = (): number => datasetToken;
 
 /** Loading progress of an image dataset (null when idle). */
 export let loading: { id: DatasetId; done: number; total: number } | null = null;
@@ -237,8 +239,9 @@ export function sampleProbe(d: Data, split: 'train' | 'test', i: number): Probe 
  * Switches dataset. When the input changes shape (images ↔ points, grey ↔ colour) the architecture
  * and training settings go back to that data's defaults; otherwise the current architecture is kept
  * if it still fits (for example MNIST → Fashion-MNIST), with its weights only when "keep weights" is on.
+ * Resolves to false if a newer switch came first.
  */
-export async function setDataset(id: DatasetId): Promise<void> {
+export async function setDataset(id: DatasetId): Promise<boolean> {
   const token = ++datasetToken;
   const prev = store.info;
   const prevNet = store.net;
@@ -280,8 +283,9 @@ export async function setDataset(id: DatasetId): Promise<void> {
   } finally {
     if (token === datasetToken) loading = null;
   }
-  if (token !== datasetToken) return; // a newer switch won
+  if (token !== datasetToken) return false;
   applyData(data);
+  return true;
 }
 
 /**
@@ -343,13 +347,16 @@ const sameShape = (a: Shape, b: Shape) => a.c === b.c && a.h === b.h && a.w === 
 /** Parses a model file (from the zoo, a file or browser storage). Throws with a readable message. */
 export const readModel = (json: unknown) => decodeModel(json);
 
-/** Loads a model as it is: switches to its dataset and uses its architecture and weights. */
-export async function loadModel(json: unknown): Promise<void> {
+/**
+ * Loads a model as it is: switches to its dataset and uses its architecture and weights. Resolves
+ * to false if the reader has switched to other data before its own was there: then that stays.
+ */
+export async function loadModel(json: unknown): Promise<boolean> {
   const { file, net } = decodeModel(json);
   if (file.dataset !== store.dataset || (file.features && file.features.join() !== store.features.join())) {
     if (file.features) store.features = file.features.slice();
     store.spec = structuredClone(file.arch.layers);
-    await setDataset(file.dataset);
+    if (!(await setDataset(file.dataset))) return false;
     if (file.features && store.info.kind === 'points') setFeatures(file.features.slice());
   }
   if (!sameShape(store.input, file.arch.input) || store.classes !== file.arch.classes) {
@@ -360,6 +367,7 @@ export async function loadModel(json: unknown): Promise<void> {
   rebuild(false, { weights: net.getWeights(), frozen: file.frozen ?? [] });
   store.modelName = file.name;
   store.emit('model');
+  return true;
 }
 
 /**
@@ -506,7 +514,7 @@ export function savePage(): SavedPage {
 /** Brings a saved page back: the same data, network and weights. Its curves start again. */
 export async function restorePage(s: SavedPage): Promise<void> {
   Object.assign(store, s.settings);
-  await setDataset(s.dataset);
+  if (!(await setDataset(s.dataset))) return;
   Object.assign(store, s.settings); // a change of input shape has put the defaults in
   store.spec = s.spec;
   rebuild(false, { weights: s.weights, frozen: s.frozen });

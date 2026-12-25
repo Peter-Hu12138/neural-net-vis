@@ -2,6 +2,7 @@ import './fonts.css';
 import './styles.css';
 import * as actions from './actions';
 import { client, loading, setDataset } from './actions';
+import { breathe } from './breathe';
 import { noun } from './data/datasets';
 import { store } from './store';
 import { mountBackprop } from './ui/backprop';
@@ -27,24 +28,30 @@ import { mountUnits } from './ui/unitsView';
 import { mountValley } from './ui/valley';
 import { routeTour } from './tour/route';
 
-mountLogo();
-mountControls();
-mountDatasetPicker();
-const models = mountModelPanel();
-mountStart(models);
-mountBuilder();
-mountNetworkView();
-const pad = mountDrawpad();
-mountBoundary();
-mountInspector();
-mountCharts();
-mountBackprop();
-const valley = mountValley($('valley'));
-mountDataPanel();
-mountDistributions();
-mountUnits();
-mountAttribution();
-mountEmbedding();
+/** Builds one section, then lets the browser paint and answer before the next. */
+const build = async <T>(mount: () => T): Promise<T> => {
+  const made = mount();
+  await breathe();
+  return made;
+};
+// Until all of them are there, the page shows its masthead only (styles.css), so that nothing jumps.
+await build(mountLogo);
+await build(mountControls);
+await build(mountDatasetPicker);
+const models = await build(mountModelPanel);
+await build(mountBuilder);
+await build(mountNetworkView);
+const pad = await build(mountDrawpad);
+await build(mountBoundary);
+await build(mountInspector);
+await build(mountCharts);
+await build(mountBackprop);
+const valley = await build(() => mountValley($('valley')));
+await build(mountDataPanel);
+await build(mountDistributions);
+await build(mountUnits);
+await build(mountAttribution);
+await build(mountEmbedding);
 
 const engine = () => {
   $('fact-engine').textContent =
@@ -103,11 +110,15 @@ store.on('data', notes);
 notes();
 store.on('data', dataFact);
 
+document.querySelector('.page')!.classList.add('is-ready');
+await breathe();
+
 setDataset('mnist').catch((err: unknown) => {
   $('fact-data').textContent = `${store.info.name} failed to load: ${err instanceof Error ? err.message : String(err)}. Reload to retry.`;
 });
 
 routeTour({ pad, valley, digits: () => loadTrained('mnist'), remember: () => models.remember() });
+mountStart(models);
 
 // Exposed for the browser tests and for poking around in the console.
 (window as unknown as { raster: unknown }).raster = { store, client, analysis, actions };

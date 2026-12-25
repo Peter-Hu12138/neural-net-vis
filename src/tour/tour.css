@@ -14,6 +14,10 @@
   margin: 0;
 }
 
+.is-arriving :is(.page, .tour-live) {
+  visibility: hidden;
+}
+
 /* ── The text ─────────────────────────────────────────── */
 
 .tour {

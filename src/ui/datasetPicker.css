@@ -131,6 +131,8 @@
   flex-wrap: wrap;
   gap: 10px 40px;
   align-items: start;
+  /* Two lines about the data and one while it loads: the page below stays where it is. */
+  min-height: 58px;
 }
 
 .dsp-about-col {

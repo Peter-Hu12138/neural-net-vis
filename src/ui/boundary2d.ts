@@ -585,7 +585,7 @@ export function drawAxes(ctx: CanvasRenderingContext2D, rect: Rect, r: number, a
   ctx.fillText(axisName(axes[0]), rect.x + rect.w, rect.y + rect.h + (small ? 18 : 20));
   ctx.textAlign = 'left';
   ctx.textBaseline = 'bottom';
-  ctx.fillText(axisName(axes[1]), rect.x - (small ? 26 : 30), rect.y - 4);
+  ctx.fillText(axisName(axes[1]), rect.x, rect.y - 4);
 }
 
 // ── A square map of one plane, with points, hover and picking ────────────
@@ -838,10 +838,10 @@ export function create2D(): View {
   const note = h('p', { class: 'hint bd-res-note', hidden: true });
   const el = h('div', { class: 'bd-2d' }, box, note, plane.keysHint);
 
+  const nextRes = () => cost.res(store.running ? BUDGET_2D.running : BUDGET_2D.paused, 2);
   const start = (d: Data) => {
     ev.sync();
-    const res = cost.res(store.running ? BUDGET_2D.running : BUDGET_2D.paused, 2);
-    job = new PlaneJob(ev.ev, 2, [0, 1], [], pointDomain(d), res);
+    job = new PlaneJob(ev.ev, 2, [0, 1], [], pointDomain(d), nextRes());
   };
 
   const render = (evaluate: boolean, draw: boolean): boolean => {
@@ -877,7 +877,8 @@ export function create2D(): View {
           'aria-label',
           `Decision boundary of ${d.info.name}: the predicted class over the plane from −${fixed(field.r, 2)} to ${fixed(field.r, 2)} on both axes, shaded by confidence, with ${d.trainY.length} training points${boundaryOpts.showTest ? ` and ${d.testY.length} test points` : ''}, each class with its own shape.`,
         );
-        note.hidden = field.res >= COARSE_2D;
+        // The first map is drawn before the network's speed is known: coarse then, but not for long.
+        note.hidden = field.res >= COARSE_2D || nextRes() >= COARSE_2D;
         if (!note.hidden) note.textContent = coarseNote(field.res, 'the map');
       }
       live.noteDraw(t0, performance.now() - t0);
