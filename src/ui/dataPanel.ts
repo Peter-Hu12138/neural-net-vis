@@ -488,7 +488,7 @@ function pointPanel(): { el: HTMLElement } {
     { class: 'hint dp-plot-note' },
     'Click a point, or focus a plot and use the arrow keys, to make it the network’s input. ',
     h('span', { class: 'dp-ring', 'aria-hidden': 'true' }),
-    ' Black rings mark what the current weights get wrong, the cross the current input. Each class has its own shape: filled for training points, outlined for test points.',
+    ' Rings mark what the current weights get wrong, the cross the current input. Each class has its own shape: filled for training points, outlined for test points.',
   );
   const readout = h('div', { class: 'dp-readout', 'aria-live': 'polite' });
   const counts = h('table', { class: 'dp-counts' });

@@ -21,12 +21,14 @@ remote) turn the pages, and Escape goes back to the lab, where your own network 
 | 2 No line will do | XOR: the best of all straight lines gets about 71% | Show the best line |
 | 3 Bend it | Six tanh units solve it. Without the bend, two layers are one line again | Take out the bend |
 | 4 Walk downhill | One weight’s loss curve, its slope, and the steps down | Walk down, a step ten times as big, check the slopes |
-| 5 Don’t memorise | 354 weights and 60 noisy examples: overfitting | Show the new points, ten times the examples |
+| 5 Don’t memorise | 354 weights and biases, and 60 noisy examples: overfitting | Show the new points, ten times the examples |
 | 6 Look for strokes | Convolution, on a network that reads handwritten digits | Draw a digit, or let the page draw one |
 | 7 That is the whole idea | The way into the lab | |
 
-Every plot in the tour is the lab’s own section on a stage, and every number is computed while you
-watch. `tests/tour.test.ts` checks what each step claims from 16 random starts.
+Every plot in the tour is the lab’s own section on a stage. The networks of steps 1 to 5 are trained
+and measured while you watch; step 6 uses one trained beforehand with the same engine.
+`tests/tour.test.ts` checks what steps 1, 2, 3 and 5 claim, from 16 random starts each, and
+`tests/valley.test.ts` what step 4 does.
 
 ## Datasets
 
@@ -51,7 +53,7 @@ layer separates the circle. **Train on** limits any dataset to its first few exa
 | --- | --- |
 | **Architecture** | Stack conv and dense layers. Conv layers take 1–64 filters, a 3×3 or 5×5 kernel, an activation (ReLU, Leaky ReLU, Tanh, Sigmoid, Linear) and optional 2×2 max-pooling (images only). Dense layers take 2–256 units. The output layer has one unit per class with softmax. Presets per kind of data. Shapes and parameter counts update as you edit, with a warning when a network gets too big to train comfortably in a tab. **Freeze** any layer (training then leaves its weights alone), and **keep trained weights** while you edit the layers above. |
 | **Pretrained models** | Four networks trained in advance on the full original datasets with this app's own engine. **Load** puts one on the page exactly as trained; **Transfer** copies its hidden layers into a network for the current dataset, frozen, under a new output layer. Save your own network to a file or in the browser, and open it again. Measured transfer results are shown in the panel and in [models.md](models.md). |
-| **Control bar** | Play/pause, **Step** one batch, **+1 epoch**, Reset. Learning rate, batch size, optimizer (SGD, Momentum, Adam) and speed: **Normal** caps training at 3,000 samples a second so a small network can be watched learning; **Max** removes the cap. |
+| **Control bar** | Play/pause, **Step** one batch, **+1 epoch**, Reset. Learning rate, batch size, optimizer (SGD, Momentum, Adam) and speed: **Slow** caps training at 300 samples a second, **Normal** at 3,000, so a small network can be watched learning; **Max** removes the cap. |
 | **Network** | A live diagram of the network for the current input. For images: feature maps for every conv filter (in colour for CIFAR-10), unit activations and output probabilities by class name. For point data, as in the TensorFlow Playground: every input feature, hidden unit and output drawn as a heatmap over the input plane, with lines whose width and colour show the weights. |
 | **Draw / Try a photo / Decision boundary** | MNIST and Fashion-MNIST: draw with a mouse, pen or finger and see the classification update live. CIFAR-10: drop, paste or upload a photo; it is cropped and averaged down to 32×32, and you can flip it or change its brightness and contrast to watch the prediction move. 2-D points: the predicted class over the whole plane, shaded by confidence, with the decision boundary as a line, the training and test points, click-to-try and click-to-add points. 3-D points: a cube you can turn, the boundary surface between the classes, and a movable slice through it. |
 | **Weights** | A **heatmap**, a **Hinton diagram**, **raw numbers**, a **histogram** against the initial weights, or a **Q–Q plot**, for any layer. Colour conv filters show each 3×3×3 kernel as a colour patch beside its R, G and B weights; dense layers fed by images show each unit's weights as a template. Point networks label each input with its feature. Frozen layers are marked. |

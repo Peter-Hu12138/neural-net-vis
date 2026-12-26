@@ -152,6 +152,9 @@ export function makeSteps(lab: Lab): Step[] {
     if (lab.valley.value() === left) await lab.valley.moveTo(0);
   };
   let sketched = 0;
+  /** The weights of step 6's network, once they are on the page. */
+  let reader = '';
+  const weightsNow = () => `${store.version}:${store.weightsRev}`;
   const DIGITS: SketchDigit[] = [3, 5, 2, 7];
 
   /** Step 4 needs a network that has learnt XOR: the one from step 3 if it has, or a new one, quickly. */
@@ -231,7 +234,7 @@ export function makeSteps(lab: Lab): Step[] {
       title: 'Bend it',
       text: () => [
         'Put a layer of six units in between. Each draws a line of its own, then bends: tanh squeezes its sum into the range from −1 to 1. The last layer adds up the six bent pieces, and now the border can turn corners.',
-        'The small maps show what each unit answers across the plane. The bend is what counts. Without it, two layers multiply out to one, W₂(W₁x) = (W₂W₁)x, and that is a straight line again.',
+        'The small maps show what each unit answers across the plane; the two for the output, how likely each class is there. The bend is what counts. Without it, two layers multiply out to one, W₂(W₁x + b₁) + b₂ = (W₂W₁)x + (W₂b₁ + b₂), and that is a straight line again.',
       ],
       formula: `${V('a')} = tanh(${V('W', '1')}${V('x')} + ${V('b', '1')})<br />${V('p')} = softmax(${V('W', '2')}${V('a')} + ${V('b', '2')})`,
       readings: () => [newPoints(), { value: int(store.net.paramCount), label: 'weights and biases' }],
@@ -244,7 +247,7 @@ export function makeSteps(lab: Lab): Step[] {
             rebuildAs(flat ? XOR_FLAT : XOR_BENT);
             if (!flat) return 'With the bend, the same six units get there.';
             await until(() => (store.status?.seen ?? 0) > 1500, alive);
-            return 'Six units, 32 weights, and still nothing but a straight line.';
+            return 'Six units, 32 weights and biases, and still nothing but a straight line.';
           },
         },
         { id: 'again', label: () => 'Start over', run: () => rebuildAs(store.spec[0]?.act === 'linear' ? XOR_FLAT : XOR_BENT) },
@@ -287,7 +290,7 @@ export function makeSteps(lab: Lab): Step[] {
             const from = lab.valley.loss();
             const { past } = await lab.valley.step();
             left = lab.valley.value();
-            return `One step${past ? ', and it is past the floor and up the other side' : ''}: loss ${sig(from)} → ${sig(lab.valley.loss())}. The size of the steps is called the learning rate, η.`;
+            return `One step${past ? ', and it is past the floor and up the other side' : ''}: loss ${sig(from)} → ${sig(lab.valley.loss())}. The learning rate, η, was ten times as big, and a step is η times the slope.`;
           },
         },
         {
@@ -320,8 +323,8 @@ export function makeSteps(lab: Lab): Step[] {
       stage: 'fit',
       title: 'Don’t memorise',
       text: () => [
-        'A network can study too hard. This one has 354 weights and only 60 examples, and the data is noisy: some points lie on the wrong side. It bends its border around single points to get those right too.',
-        'New points have other noise, so all that detail is wasted: on 540 of them it does much worse. The gap is called overfitting, and it is why a network is always tested on examples it has never seen. The surest cure is more examples.',
+        'A network can study too hard. This one starts with 354 weights and biases and only 60 examples, and the data is noisy: some points lie on the wrong side. It bends its border around single points to get those right too.',
+        'New points have other noise, so all that detail is wasted: on those it does much worse. The gap is called overfitting, and it is why a network is always tested on examples it has never seen. The surest cure is more examples.',
       ],
       readings: () => {
         const a = accuracy();
@@ -360,7 +363,7 @@ export function makeSteps(lab: Lab): Step[] {
       title: 'Look for strokes',
       text: () => [
         'A picture is numbers too: 28 × 28 shades of grey. A unit wired to all 784 of them has to learn every stroke again for each place it can be.',
-        'A convolutional layer slides one small filter, 3 × 3, across the whole picture instead. Eight filters take 80 weights; eight ordinary units would take 6,280.',
+        'A convolutional layer slides one small filter, 3 × 3, across the whole picture instead. Eight filters take 80 weights and biases; eight ordinary units would take 6,280.',
         'This network learnt from 60,000 handwritten digits, using the engine on this page. Of 10,000 new ones it reads 98.7% correctly. Now draw one yourself.',
       ],
       readings: () => {
@@ -385,12 +388,13 @@ export function makeSteps(lab: Lab): Step[] {
         rest();
         sketched = 0;
         lab.pad.clear();
-        const last = store.evals.at(-1);
-        if (store.dataset === 'mnist' && last && last.acc > 0.9) return;
+        // The text tells of one network: any other, however good, makes way for it (the reader's comes back).
+        if (store.dataset === 'mnist' && reader === weightsNow()) return;
         // The pad comes on stage at once; the test digits and the network follow. Drawing works without the former.
         if (store.dataset !== 'mnist') setDataset('mnist').catch(console.error);
         const problem = await lab.digits();
         if (problem && alive()) return problem;
+        if (!problem && alive()) reader = weightsNow();
       },
     },
     {

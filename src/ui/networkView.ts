@@ -998,9 +998,9 @@ export function mountNetworkView(): void {
     setText(trueKey, info.id === 'mnist' ? '◂ True digit' : '◂ True class');
     if (pts) {
       const where = info.dims === 3 ? `over the slice ${axisName(slice.axis)} = ${fixed(slice.pos, 2)} of the cube, which you can move in Decision boundary` : `over the whole plane, ${axisName(0)} across and ${axisName(1)} up`;
-      setText(planeNote, `Each tile maps one feature, unit or class ${where}. The cross marks the current input, the number below is the value there. Features are coloured over their full range, the units of a layer on one scale.`);
+      setText(planeNote, `Each tile maps one feature, unit or class ${where}. The cross marks the current input, the number below is the value there. Features are coloured over their full range, the units of a layer on one scale. The output maps are different: they show how likely each class is, in the colour of that class.`);
       setText(legendNote, linesCapped ? `Lines are the strongest ${LINES.toLocaleString('en-US')} weights: thicker means larger.` : 'Lines are weights: thicker means larger.');
-      setText(wLabel, 'Weight or value');
+      setText(wLabel, 'Weight or unit’s value');
       setText(aLabel, 'Value ≥ 0');
     } else {
       box.classList.remove('unknown');

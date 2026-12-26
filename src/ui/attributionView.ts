@@ -595,7 +595,7 @@ export function mountAttribution(): void {
             ? [`The gradient times each pixel’s ink: red ink raises the score for ${sc}, blue ink lowers it.`]
             : [`The gradient times each pixel’s brightness: red pixels raise the score for ${sc}, blue ones lower it.`];
       case 'integrated': {
-        const lead = `Gradient × input averaged while the image fades in from ${colour ? 'black' : 'blank'} (${r?.igSteps ?? DEFAULT_IG_STEPS} steps)`;
+        const lead = `The gradient, averaged while the image fades in from ${colour ? 'black' : 'blank'} (${r?.igSteps ?? DEFAULT_IG_STEPS} steps), times each pixel’s ${colour ? 'values' : isMnist() ? 'ink' : 'brightness'}`;
         // When the sum misses the score change by more than a little, the hint must not say it adds up.
         return r && completenessText(r, baseName()).large
           ? [`${lead}. The pixels should share out the whole change in the score for ${sc}; the line below shows how far off they are.`]

@@ -32,7 +32,7 @@ const MODES: { value: WeightMode; label: string }[] = [
 ];
 
 const NOTES: Record<WeightMode, string> = {
-  heat: 'Each cell is one weight: red is positive, blue is negative, white is near zero. The whole layer shares one colour scale.',
+  heat: 'Each cell is one weight: red is positive, blue is negative, and the closer to the background, the nearer to zero. The whole layer shares one colour scale.',
   hinton: 'The area of each square is the size of a weight, the colour its sign: small weights almost vanish.',
   numbers: 'The weights themselves, tinted by sign. Choose which filter or unit to read.',
   hist: 'How many weights of this layer have which value: now (solid) and at the start (outline).',

@@ -253,6 +253,20 @@ test('step 6: it reads the digit it draws itself, and yours', async ({ page }) =
   await expect(page.locator('#tour-readings')).toContainText('in your drawing');
 });
 
+test('step 6 shows the network its text tells of, not a good one of the reader’s', async ({ page }) => {
+  await page.goto('/#lab');
+  await expect(page.locator('#fact-data')).toContainText('20,000 train');
+  await page.getByRole('button', { name: 'MLP', exact: true }).click();
+  await page.locator('#epoch').click();
+  await expect.poll(() => page.evaluate(() => (window as unknown as Win).raster.store.evals.at(-1)?.acc ?? 0), { timeout: 60_000 }).toBeGreaterThan(0.9);
+  const kinds = () => page.evaluate(() => (window as unknown as Win).raster.store.spec.map((l) => l.kind).join());
+  await expect(page.locator('#play')).toBeEnabled();
+  await page.evaluate(() => void (location.hash = '#tour-6'));
+  await expect.poll(kinds, { timeout: 30_000 }).toBe('conv,conv,dense');
+  await page.keyboard.press('Escape');
+  await expect.poll(kinds).toBe('dense');
+});
+
 test('a trained network that arrives late does not barge into the step the reader has gone back to', async ({ page }) => {
   // Its file is held back, as on a slow connection.
   let release = () => {};

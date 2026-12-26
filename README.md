@@ -12,8 +12,9 @@ scratch in TypeScript.
 ## What is in it
 
 - **A tour of the basics**: a line, XOR, a hidden layer, gradient descent, overfitting, convolution.
-  Nothing in it is a recording. Every number is computed while you watch, and each step shows the lines of
-  code behind it.
+  The networks of the first five steps train while you watch. The digit reader of the
+  sixth was trained beforehand with the same engine, and reads your drawing live. Each step shows the
+  lines of code behind it.
 - **An engine without a machine-learning library**: convolution, max-pooling, dense layers, five
   activations, softmax cross-entropy, backpropagation, and SGD, momentum and Adam. About 950 lines, in
   [`src/nn/`](src/nn).
@@ -35,7 +36,7 @@ scratch in TypeScript.
 Trained with this engine on the full official training sets, tested on all 10,000 official test
 images ([how](docs/models.md)):
 
-| Network | Weights | Test accuracy |
+| Network | Parameters | Test accuracy |
 | --- | ---: | ---: |
 | MNIST, LeNet-style | 53,462 | **98.9%** |
 | MNIST, small CNN | 26,698 | **98.7%** |
@@ -72,7 +73,7 @@ of them agree.
 
 ## How it is checked
 
-418 unit tests and 172 browser tests run on every push. They compare gradients with finite
+418 unit tests and 173 browser tests run on every push. They compare gradients with finite
 differences, train every scene of the tour from 16 random starts to see that it keeps its word, and
 use every feature in a real browser. [docs/TESTING.md](docs/TESTING.md) lists what each test verifies
 and the bugs they found.
