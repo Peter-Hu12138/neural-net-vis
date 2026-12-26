@@ -8,7 +8,7 @@ Raster is checked at two levels:
 | Browser | Playwright + Chromium | `npm run test:e2e` | Every user-facing feature, run against the production build, with screenshots |
 | Adversarial review | Independent reviewer agents | sections 4 and 7 | The analysis views (08–11), then the datasets release: maths, behaviour, integration, design and code, each finding backed by a reproduction |
 
-Both suites run on GitHub for every push ([`check.yml`](../.github/workflows/check.yml)). At the time of writing **414 of 414 unit tests** and **169 of 169 browser tests** pass. There, a browser test that fails gets one more try, and the log lists it as flaky if it then passes; elsewhere there is no second try.
+Both suites run on GitHub for every push ([`check.yml`](../.github/workflows/check.yml)). At the time of writing **418 of 418 unit tests** and **172 of 172 browser tests** pass. There, a browser test that fails gets one more try, and the log lists it as flaky if it then passes; elsewhere there is no second try.
 
 ```bash
 npm install
@@ -658,7 +658,7 @@ The low findings were fixed too. They covered:
 
 The tour makes claims: no line gets XOR, six bent units do, 60 examples are learnt by heart. Every visitor sees another random start, so a claim that holds only most of the time would be a lie to some of them. The claims are therefore tested over many starts, the loss curve and the live gradient check on their own, and the way in as a visitor takes it.
 
-### 8.1 What the tour says: `tests/tour.test.ts` (20 tests)
+### 8.1 What the tour says: `tests/tour.test.ts` (19 tests)
 
 The scenes of `src/tour/scenes.ts` are trained as on the page, from 16 random starts each:
 

@@ -252,6 +252,7 @@ async function at(page: Page, u: number, v: number) {
   const sel = '#boundary .bd-2d canvas.bd-plane';
   await page.locator(sel).scrollIntoViewIfNeeded();
   const box = (await page.locator(sel).boundingBox())!;
+  await expect(page.locator(sel)).toHaveAttribute('data-plot', /\d/); // it is drawn
   const [x, y, w, h] = (await page.locator(sel).getAttribute('data-plot'))!.split(' ').map(Number);
   const r = Number(await page.locator(sel).getAttribute('data-r'));
   return { x: box.x + x + ((u + r) / (2 * r)) * w, y: box.y + y + ((r - v) / (2 * r)) * h };
@@ -534,7 +535,7 @@ test('FLOW-2: while Fashion-MNIST loads, nothing is measured; then one evaluatio
   await page.waitForTimeout(1000);
   const t = await truth(page);
   expect(await evalList(page)).toEqual([`0:${t.acc}`]);
-  expect(t.acc).toBeLessThan(0.5); // digits' filters on clothes, before any training
+  expect(t.acc).toBeLessThan(0.5); // digits' filters on clothes, before training
   await expect(testAccKpi(page)).toHaveText(pct(t.acc));
 });
 
@@ -590,7 +591,7 @@ test('FLOW-3: noise and Regenerate continue the run; point count and share resta
     expect(await store<number>(page, 's.evals.at(-1).acc')).toBe(t.acc);
     await expect(testAccKpi(page)).toHaveText(pct(t.acc));
     await expect(prov).toHaveText('Random start (seed 1), then trained here for 2.00 epochs');
-    await expect(evalLine).toHaveText(`Test accuracy here: ${pct(t.acc)} on 300 test points`);
+    await expect(evalLine).toHaveText(`${pct(t.acc)} right on 300 test points`);
   };
   await continued(
     () =>
@@ -631,7 +632,7 @@ test('FLOW-3: noise and Regenerate continue the run; point count and share resta
     const t = await truth(page);
     expect(await evalList(page)).toEqual([`0:${t.acc}`]);
     await expect(prov).toHaveText('Random start (seed 1)');
-    await expect(evalLine).toContainText(', before any training');
+    await expect(evalLine).toContainText(', before training');
     await page.click('#epoch'); // train a little before the next change
     await page.waitForFunction(() => {
       const s = (window as unknown as { raster: Raster }).raster.store.status;

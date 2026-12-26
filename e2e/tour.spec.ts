@@ -355,10 +355,18 @@ test('on a slow machine the steps still fit, and the border still bends', async 
   await page.setViewportSize({ width: 1440, height: 900 });
   await openAt(page, 3);
   const cdp = await page.context().newCDPSession(page);
-  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 12 });
   // The network is asked about fewer points of the plane now…
   const plane = page.locator('#boundary .bd-2d canvas.bd-plane');
-  await expect.poll(async () => Number(await plane.getAttribute('data-res')), { timeout: 60_000 }).toBeLessThan(32);
+  // However fast the machine under the test is: slower and slower until that happens.
+  let rate = 6;
+  await expect
+    .poll(async () => {
+      if (rate < 200) await cdp.send('Emulation.setCPUThrottlingRate', { rate: (rate *= 1.6) });
+      // Only a network in training has to make do with that few.
+      if ((await page.locator('#tour-run').textContent()) !== 'Pause') await page.locator('#tour-run').click();
+      return Number(await plane.getAttribute('data-res'));
+    }, { timeout: 60_000, intervals: [2500] })
+    .toBeLessThan(32);
   // …which the lab says in a line under the plot. The tour has no room for that line.
   expect(await overflow(page)).toBeLessThanOrEqual(1);
   // The picture is refined between the points, or the border would break at every one of them.

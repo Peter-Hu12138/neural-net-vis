@@ -72,7 +72,7 @@ of them agree.
 
 ## How it is checked
 
-414 unit tests and 169 browser tests run on every push. They compare gradients with finite
+418 unit tests and 172 browser tests run on every push. They compare gradients with finite
 differences, train every scene of the tour from 16 random starts to see that it keeps its word, and
 use every feature in a real browser. [docs/TESTING.md](docs/TESTING.md) lists what each test verifies
 and the bugs they found.
