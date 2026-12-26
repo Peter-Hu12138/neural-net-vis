@@ -2,7 +2,7 @@ import { pause, play, rebuild, runEpoch, setHyper, setSpeed, stepOnce } from '..
 import { noun } from '../data/datasets';
 import { store } from '../store';
 import { SPEEDS, type Speed } from '../train/protocol';
-import { $, h, int, pct, selectField } from './dom';
+import { $, epochs, h, int, pct, selectField } from './dom';
 import './controls.css';
 
 const LRS = [0.0001, 0.0003, 0.001, 0.003, 0.01, 0.03, 0.1, 0.3];
@@ -142,8 +142,7 @@ export function mountControls(): void {
     playBtn.setAttribute('aria-label', running ? 'Pause training' : 'Train');
     playBtn.title = running ? 'Pause' : 'Train continuously';
     const ep = s?.epochFraction ?? 0;
-    // Point datasets run thousands of epochs; past 100 the decimals only flicker.
-    sEpoch.b.textContent = ep < 100 ? ep.toFixed(2) : int(Math.floor(ep));
+    sEpoch.b.textContent = epochs(ep);
     // How far into the epoch it is. One that takes under a second would only flicker: the line stays whole.
     const quick = !!s && !!store.data && s.samplesPerSec > store.data.trainY.length;
     epochLine.style.setProperty('--epoch', String(running ? (quick ? 1 : ep % 1) : ep % 1));

@@ -186,8 +186,8 @@
 }
 
 .attr-bar-num {
-  flex: none;
-  min-width: 6ch;
+  /* One width for all, so that every bar of a column starts from the same zero. */
+  flex: 0 0 8ch;
   font-size: 14px;
   font-weight: 650;
   font-variant-numeric: tabular-nums;
@@ -217,7 +217,7 @@
     min-width: 28px;
   }
   .attr-bar-num {
-    min-width: 5.2ch;
+    flex-basis: 6.5ch;
     font-size: 13px;
   }
 }

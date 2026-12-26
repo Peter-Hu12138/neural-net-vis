@@ -5,8 +5,8 @@ import { css, diverging, MONO, palette, type RGB, sequential } from './theme';
 export type MatrixMode = 'heat' | 'hinton' | 'numbers';
 
 /** Sizes a canvas for crisp drawing at the device pixel ratio and returns a context in CSS pixels. */
-export function fitCanvas(canvas: HTMLCanvasElement, w: number, h: number): CanvasRenderingContext2D {
-  const dpr = Math.min(3, window.devicePixelRatio || 1);
+export function fitCanvas(canvas: HTMLCanvasElement, w: number, h: number, most = 3): CanvasRenderingContext2D {
+  const dpr = Math.min(most, window.devicePixelRatio || 1);
   const W = Math.max(1, Math.round(w * dpr));
   const H = Math.max(1, Math.round(h * dpr));
   if (canvas.width !== W) canvas.width = W;

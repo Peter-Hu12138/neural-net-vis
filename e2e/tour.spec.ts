@@ -78,7 +78,7 @@ test('the way in, through the steps with the keyboard, and out again', async ({ 
   expect(bad).toEqual([]);
 });
 
-test('addresses: a link opens its step, Back closes the tour, Forward opens it again', async ({ page }) => {
+test('addresses: a link opens its step, Back goes one step back and then out, Forward in again', async ({ page }) => {
   await openAt(page, 3);
   await expect(page.locator('#tour-title')).toHaveText('Bend it');
   await page.goto('/');
@@ -86,9 +86,13 @@ test('addresses: a link opens its step, Back closes the tour, Forward opens it a
   await page.locator('#tour-next').click();
   await expect(page).toHaveURL(/#tour-2$/);
   await page.goBack();
+  await expect(page.locator('#tour-title')).toHaveText('Draw a line');
+  await page.goBack();
   await expect(page.locator('#tour-panel')).toHaveCount(0);
   await expect(page.locator('#poster')).toBeVisible();
   expect(await page.evaluate(() => scrollY)).toBe(0);
+  await page.goForward();
+  await expect(page.locator('#tour-title')).toHaveText('Draw a line');
   await page.goForward();
   await expect(page.locator('#tour-title')).toHaveText('No line will do');
   // From the first step, back is the front page.
@@ -398,5 +402,33 @@ test('on a phone the steps stack, with the way on always in reach', async ({ pag
       return { wide: document.documentElement.scrollWidth - innerWidth, next: next.bottom <= innerHeight && next.right <= innerWidth, top: scrollY };
     });
     expect(m, `step ${step}`).toEqual({ wide: 0, next: true, top: 0 });
+  }
+});
+
+test('on a phone the picture a button changes is in view when it is pressed', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const [step, button, picture] of [
+    [3, '#try-flat', '#boundary canvas.bd-plane'],
+    [4, '#try-walk', '#backprop .valley'],
+    [5, '#try-new', '#boundary canvas.bd-plane'],
+    [6, '#try-sketch', '#draw'],
+  ] as const) {
+    await page.goto('about:blank');
+    await openAt(page, step);
+    await expect(page.locator(button)).toBeEnabled({ timeout: 20_000 });
+    await page.locator(button).click();
+    const seen = await page.locator(picture).evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      return Math.min(r.bottom, innerHeight) - Math.max(r.top, 0);
+    });
+    expect(seen, `step ${step}`).toBeGreaterThan(200);
+  }
+});
+
+test('every step fits the windows that laptops leave a page', async ({ page }) => {
+  await openAt(page, 4); // the longest text
+  for (const [width, height] of [[1280, 720], [1366, 761], [1440, 800], [1536, 864], [1440, 900], [1536, 900]]) {
+    await page.setViewportSize({ width, height });
+    expect(await page.locator('.tour-text').evaluate((el) => el.scrollHeight - el.clientHeight), `${width} × ${height}`).toBeLessThanOrEqual(1);
   }
 });

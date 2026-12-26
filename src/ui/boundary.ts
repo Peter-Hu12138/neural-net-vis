@@ -1,6 +1,6 @@
 import './boundary.css';
 import { removeCustom } from '../actions';
-import { fixed } from '../analysis/stats';
+import { epochs } from './format';
 import { store } from '../store';
 import { $, clear, h } from './dom';
 import { boundaryOpts, create2D, onBoundaryOpts, setBoundaryOpts, type View } from './boundary2d';
@@ -54,7 +54,7 @@ export function mountBoundary(): void {
     removeBtn.hidden = mine === 0;
     removeBtn.textContent = mine === 1 ? 'Remove my point' : `Remove my ${mine} points`;
     const name = store.info.classes[boundaryOpts.addClass] ?? '';
-    addNote.textContent = boundaryOpts.adding ? `Click the ${store.info.dims === 3 ? 'slice map' : 'plot'} to add ${name} points.` : 'Shift-click also adds one.';
+    addNote.textContent = boundaryOpts.adding ? `Click the ${store.info.dims === 3 ? 'slice map' : 'plot'} to add ${name} points.` : matchMedia('(hover: hover)').matches ? 'Shift-click also adds one.' : '';
   };
   onBoundaryOpts(syncChips);
   store.on('custom', syncChips);
@@ -100,7 +100,7 @@ export function mountBoundary(): void {
         acc = Number.isNaN(acc) ? q.acc : 0.6 * acc + 0.4 * q.acc;
       }
       const tp = store.points.length > 0;
-      mEpoch.b.textContent = s ? fixed(s.epochFraction, 2) : fixed(0, 2);
+      mEpoch.b.textContent = epochs(s?.epochFraction ?? 0);
       mTrainLoss.b.textContent = tp ? lossText(loss) : '—';
       mTestLoss.b.textContent = ev ? lossText(ev.loss) : '—';
       mTrainAcc.b.textContent = tp ? pct(acc) : '—';

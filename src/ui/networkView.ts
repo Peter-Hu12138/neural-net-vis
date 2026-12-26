@@ -808,11 +808,11 @@ export function mountNetworkView(): void {
     const { W, H } = size(N, (w) => clamp(HEAD + Math.min(8, Math.max(...counts)) * (Math.min(unit, 64) + 26), 300, Math.max(460, 1.5 * w)));
     const wants = counts.map((n, i): Want => ({ n, share: n <= 8 || i === 0 ? 1 : n <= 16 ? 1.7 : n <= 32 ? 2.2 : 3, max: 104, lab: i === N - 1 ? 38 : 18, single: i === N - 1 }));
     const minGap = (0.5 * W) / (1.5 * N - 0.5);
-    let cols = layOut(wants, W, 0, minGap, HEAD, H - HEAD - 2);
+    let cols = layOut(wants, W, 3, minGap, HEAD, H - HEAD - 2);
     // One size of tile for all hidden layers that stand in a single stack.
     const alike = wants.map((w, i) => i > 0 && i < N - 1 && w.n <= 8);
     const s0 = Math.min(...cols.filter((_, i) => alike[i]).map((c) => c.items[0].s));
-    if (s0 >= WORDS_FROM) cols = layOut(wants.map((w, i) => (alike[i] ? { ...w, max: s0 } : w)), W, 0, minGap, HEAD, H - HEAD - 2);
+    if (s0 >= WORDS_FROM) cols = layOut(wants.map((w, i) => (alike[i] ? { ...w, max: s0 } : w)), W, 3, minGap, HEAD, H - HEAD - 2);
     const layouts = cols.map((c) => c.items);
     const ctx = fitCanvas(canvas, W, H);
     const nTiles = counts.reduce((a, b) => a + b, 0);

@@ -533,7 +533,8 @@
     mask-image: linear-gradient(#000 calc(100% - 24px), transparent);
   }
 
-  @media (max-height: 760px) {
+  /* Laptops: what the browser leaves of the window. */
+  @media (max-height: 890px) {
     .tour {
       gap: 13px;
       padding-top: 18px;
@@ -681,10 +682,14 @@
     padding-block: 26px 28px;
   }
 
-  .is-touring .page,
   .tour-contents {
     order: 3;
     width: 100%;
+  }
+
+  /* The picture that the buttons change stands right above them; the second one follows. */
+  :root.is-touring:not([data-stage='contents']) :is(.page, .grid) {
+    display: contents;
   }
 
   .tour-contents {
@@ -694,7 +699,6 @@
 
   .tour-live {
     order: 4;
-    flex: 1;
     align-content: start;
     padding-block: 24px 28px;
   }
@@ -704,7 +708,8 @@
   }
 
   .tour .tour-nav {
-    order: 5;
+    order: 6;
+    margin-top: auto;
     position: sticky;
     bottom: 0;
     z-index: 20;
@@ -730,12 +735,13 @@
   :root.is-touring[data-stage='fit'] .grid > #training,
   :root.is-touring[data-stage='digits'] .grid > #network,
   :root.is-touring[data-stage='valley'] .grid > #draw {
-    order: 2;
+    order: 5;
+    flex: 1 0 auto;
   }
 
   :root.is-touring:not([data-stage='valley']) .grid > #draw,
   :root.is-touring[data-stage='valley'] .grid > #backprop {
-    order: 1;
+    order: 3;
   }
 
   .is-touring {
@@ -766,5 +772,16 @@
 
   .tour-contents li b {
     font-size: clamp(28px, 9.6vw, 60px);
+  }
+}
+
+/* A phone on its side. */
+@media (max-width: 999px) and (max-height: 480px) {
+  .tour-title {
+    font-size: 40px;
+  }
+
+  .tour-text {
+    padding-block: 14px 16px;
   }
 }

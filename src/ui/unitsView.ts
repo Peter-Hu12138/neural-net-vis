@@ -33,7 +33,7 @@ import { gridCoords, pointDomain, PointEvaluator } from '../data/grid';
 import { Network } from '../nn/network';
 import type { Act, Shape } from '../nn/types';
 import { store, type Probe } from '../store';
-import { drawCross, pickAt, probeCross } from './boundary2d';
+import { drawCross, drawCrossLabels, pickAt, probeCross } from './boundary2d';
 import { drawMark, markSvg, traceMark } from './marks';
 import { onSlice, slabWidth, slice, sliceAxes } from './boundary3d';
 import { axisName } from './boundaryMath';
@@ -977,7 +977,7 @@ export function mountUnits(): void {
       ctx.drawImage(tex, 0, 0, S, S);
       const tx = (v: number) => ((v + r) / (2 * r)) * S;
       const ty = (v: number) => ((r - v) / (2 * r)) * S;
-      drawCross(ctx, { x: 0, y: 0, w: S, h: S }, r, S, S, plane.axes);
+      drawCross(ctx, { x: 0, y: 0, w: S, h: S }, r, S, S);
       // Every test point, faint; points far from a 3-D slice fainter still.
       const slab = slabWidth(r);
       const off = plane.dims === 3 ? 3 - plane.axes[0] - plane.axes[1] : -1;
@@ -1007,6 +1007,7 @@ export function mountUnits(): void {
         ctx.stroke();
         drawMark(ctx, d.testY[hit.index], 'train', tx(x), ty(y), 5.5, { color: classColor(d.testY[hit.index]), ink: p.ink, surface: p.surface });
       }
+      drawCrossLabels(ctx, { x: 0, y: 0, w: S, h: S }, r, S, plane.axes);
       // The current input.
       const c = store.probe?.coords;
       if (c && c.length === plane.dims) {

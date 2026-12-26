@@ -21,7 +21,7 @@ import { argmax, Network } from '../nn/network';
 import type { Shape } from '../nn/types';
 import { store, type Probe } from '../store';
 import { axisName } from './boundaryMath';
-import { drawCross, drawField, evaluatePlane, netFits, pickAt, regionCanvas, type PlaneField, type Rect } from './boundary2d';
+import { drawCross, drawCrossLabels, drawField, evaluatePlane, netFits, pickAt, regionCanvas, type PlaneField, type Rect } from './boundary2d';
 import { $, h } from './dom';
 import { fitCanvas, maxAbs } from './draw';
 import { drawInputCross } from './embeddingView';
@@ -571,10 +571,10 @@ export function mountAttribution(): void {
   const values = (key: PanelKey, s: Shown): Float32Array => (key === 'input' ? s.x : s.r[key]);
   const scaleMax = (def: PanelDef, data: Float32Array) => (def.ramp === 'unit' ? 1 : maxAbs(data));
 
-  function hintFor(key: PanelKey, t: number, r: AttributionResult | null): Child[] {
+  function hintFor(key: PanelKey, t: number | null, r: AttributionResult | null): Child[] {
     const colour = mode === 'colour';
     const shape = shapeNow();
-    const sc = scoreName(t);
+    const sc = t === null ? 'the explained class' : scoreName(t);
     switch (key) {
       case 'input':
         // MNIST digits are ink on paper; Fashion-MNIST pictures are bright clothes on black.
@@ -637,7 +637,7 @@ export function mountAttribution(): void {
     const t = s?.r.target ?? current?.target ?? 0;
     for (const p of panels) {
       const def = p.def;
-      p.hint.replaceChildren(...hintFor(def.key, t, s?.r ?? null));
+      p.hint.replaceChildren(...hintFor(def.key, s || current ? t : null, s?.r ?? null));
       const data = s ? values(def.key, s) : null;
       const max = data ? scaleMax(def, data) : 0;
       paintMap(p, data, max, s?.x ?? null);
@@ -958,6 +958,7 @@ export function mountAttribution(): void {
       const tc = d.points.testCoords;
       for (let i = 0; i < d.testY.length; i++) drawMark(ctx, d.testY[i], 'test', sx(tc[2 * i]), sy(tc[2 * i + 1]), S > 400 ? 3 : 2.4, { color: classColor(d.testY[i]), ink: pal.ink, surface: pal.surface });
     }
+    drawCrossLabels(ctx, planeRect, planeR, S);
     const x0 = sx(c[0]);
     const y0 = sy(c[1]);
     // The steepest way up for the target's score, in the plane: an ink arrow with a surface halo.
@@ -1131,6 +1132,7 @@ export function mountAttribution(): void {
   store.on('data', () => {
     if (!current && store.valid) current = requestFor(store.probe);
     renderControls();
+    if (!shown) renderPanels();
   });
   // Weight updates and first views go through the shared policy in syncedSection. Only an input
   // that changed while the section was off screen needs its own catch-up when it scrolls in.

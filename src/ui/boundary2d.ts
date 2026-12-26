@@ -563,7 +563,7 @@ export function drawField(ctx: CanvasRenderingContext2D, field: PlaneField, rect
 }
 
 /** The two axes through the origin, from edge to edge of a canvas w × h, for a plane that fills it. */
-export function drawCross(ctx: CanvasRenderingContext2D, rect: Rect, r: number, w: number, h: number, axes: [number, number] = [0, 1]): void {
+export function drawCross(ctx: CanvasRenderingContext2D, rect: Rect, r: number, w: number, h: number): void {
   const p = palette();
   const unit = rect.w / (2 * r);
   const [x0, y0] = [rect.x + rect.w / 2, rect.y + rect.h / 2].map((v) => Math.round(v) - 0.5);
@@ -576,18 +576,34 @@ export function drawCross(ctx: CanvasRenderingContext2D, rect: Rect, r: number, 
     ctx.fillRect(Math.round(x0 + t * unit), y0 - 5, 1, 11);
     ctx.fillRect(x0 - 5, Math.round(y0 - t * unit), 11, 1);
   }
-  ctx.globalAlpha = 1;
+  ctx.restore();
+}
+
+/** The numbers and names on those axes: drawn last, on a halo, so that no point or border hides them. */
+export function drawCrossLabels(ctx: CanvasRenderingContext2D, rect: Rect, r: number, w: number, axes: [number, number] = [0, 1]): void {
+  const p = palette();
+  const unit = rect.w / (2 * r);
+  const [x0, y0] = [rect.x + rect.w / 2, rect.y + rect.h / 2].map((v) => Math.round(v) - 0.5);
+  ctx.save();
   ctx.font = `600 13px ${SANS}`;
+  ctx.fillStyle = p.ink;
+  ctx.strokeStyle = p.surface;
+  ctx.lineWidth = 4;
+  ctx.lineJoin = 'round';
+  const say = (t: string, x: number, y: number) => {
+    ctx.strokeText(t, x, y);
+    ctx.fillText(t, x, y);
+  };
   ctx.textBaseline = 'top';
   ctx.textAlign = 'center';
-  for (const t of [-1, 1]) if (x0 + unit < w - 24) ctx.fillText(t < 0 ? '−1' : '1', x0 + t * unit, y0 + 9);
+  for (const t of [-1, 1]) if (x0 + unit < w - 24) say(t < 0 ? '−1' : '1', x0 + t * unit, y0 + 9);
   ctx.textAlign = 'right';
-  ctx.fillText(axisName(axes[0]), w - 12, y0 + 9);
+  say(axisName(axes[0]), w - 12, y0 + 9);
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
-  for (const t of [-1, 1]) if (y0 - unit > 24) ctx.fillText(t < 0 ? '−1' : '1', x0 + 10, y0 - t * unit);
+  for (const t of [-1, 1]) if (y0 - unit > 24) say(t < 0 ? '−1' : '1', x0 + 10, y0 - t * unit);
   ctx.textBaseline = 'top';
-  ctx.fillText(axisName(axes[1]), x0 + 10, 12);
+  say(axisName(axes[1]), x0 + 10, 12);
   ctx.restore();
 }
 
@@ -710,7 +726,8 @@ export class PlaneCanvas {
     const side = height ? Math.max(size, height) : Math.max(120, Math.floor(size - pad.l - pad.r));
     const W = height ? size : side + pad.l + pad.r;
     const H = height || side + pad.t + pad.b;
-    const ctx = fitCanvas(this.canvas, W, H);
+    // Half a window of pixels, many times a second: on a fine screen they are a little coarser until training pauses.
+    const ctx = fitCanvas(this.canvas, W, H, height && store.running ? 1.5 : 3);
     this.rect = height ? { x: (W - side) / 2, y: (H - side) / 2, w: side, h: side } : { x: pad.l, y: pad.t, w: side, h: side };
     const field = this.host.field();
     const p = palette();
@@ -746,6 +763,7 @@ export class PlaneCanvas {
     if (height) drawCross(ctx, rect, r, W, H);
     drawMarkers(ctx, this.markers, X, Y, rad);
     if (boundaryOpts.guide) guideLine(ctx, boundaryOpts.guide, r, X, Y, p.ink, p.surface);
+    if (height) drawCrossLabels(ctx, rect, r, W);
     const pr = this.host.probe();
     this.canvas.dataset.probeOn = pr ? (pr.on ? '1' : '0') : '';
     if (pr) probeCross(ctx, X(pr.u), Y(pr.v), this.small ? 5 : 6.5, p.ink, p.surface, !pr.on);

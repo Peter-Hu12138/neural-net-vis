@@ -88,3 +88,10 @@
   margin: 0;
   max-width: 78ch;
 }
+
+/* Five views in one row on a phone. */
+@media (max-width: 520px) {
+  .insp-head .seg button {
+    padding-inline: 9px;
+  }
+}

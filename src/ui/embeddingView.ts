@@ -52,6 +52,9 @@ const CHANNEL = 'embedding';
 const SVG = 'http://www.w3.org/2000/svg';
 
 /** The current-input cross as a small inline SVG for legends, drawn like drawInputCross. */
+/** What brings up a point's picture: a mouse hovers, a finger taps. */
+const POINT_AT = matchMedia('(hover: hover)').matches ? 'Hover' : 'Tap';
+
 export function crossIcon(cls = 'embed-cross-icon'): SVGSVGElement {
   const svg = document.createElementNS(SVG, 'svg');
   svg.setAttribute('viewBox', '-17 -17 34 34');
@@ -901,7 +904,7 @@ export function mountEmbedding(): void {
     if (!p || !d || p.x.length !== size(shape)) {
       previewCanvas.hidden = true;
       previewTitle.textContent = '';
-      previewMeta.append(h('div', null, d ? `Hover a ${one()} on the map to see it here.` : `Waiting for ${info().name} to load…`));
+      previewMeta.append(h('div', null, d ? `${POINT_AT} a ${one()} on the map to see it here.` : `Waiting for ${info().name} to load…`));
       return;
     }
     previewCanvas.hidden = false;
@@ -920,7 +923,7 @@ export function mountEmbedding(): void {
     const pcaShown = !!v && v.method === 'pca' && !v.flat && !!probePt && probePt.key === p.key && probePt.coords === v.coords;
     if (pcaShown) previewMeta.append(h('div', null, `PC1 ${pc(v!, probePt!.a)} · PC2 ${pc(v!, probePt!.b)}`));
     const marked = pcaShown || (!!v && v.method === 'tsne' && !v.flat && probeIndex(v) !== null);
-    const act = marked ? 'Marked on the map with a cross' : v?.flat ? `Every ${one()} lands on the same point at this layer` : `Hover a ${one()} on the map to see it here`;
+    const act = marked ? 'Marked on the map with a cross' : v?.flat ? `Every ${one()} lands on the same point at this layer` : `${POINT_AT} a ${one()} on the map to see it here`;
     previewMeta.append(h('div', { class: 'embed-preview-act' }, act));
   };
 
@@ -1018,7 +1021,7 @@ export function mountEmbedding(): void {
         );
       }
     }
-    methodHint.append(h('p', { class: 'hint' }, `Hover a numeral to see the ${one()}; click it to make it the network’s input.`));
+    methodHint.append(h('p', { class: 'hint' }, POINT_AT === 'Tap' ? `Tap a numeral to make it the network’s input.` : `Hover a numeral to see the ${one()}; click it to make it the network’s input.`));
   };
 
   // ── Drawing ──

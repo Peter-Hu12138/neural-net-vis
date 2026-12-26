@@ -224,7 +224,7 @@ export function createTour(lab: Lab): Tour {
     if (!from) open();
     busy = false;
     const s: Step = steps[at - 1];
-    address(hashOf(at), from ? 'replace' : 'push');
+    address(hashOf(at), 'push'); // so Back is one step back
     delete root.dataset.aside;
     root.dataset.stage = s.stage;
     root.dataset.step = String(at);

@@ -61,6 +61,7 @@
   inset: 0;
   display: grid;
   place-items: center;
+  container-type: inline-size;
   pointer-events: none;
   transition:
     opacity 160ms,
@@ -92,7 +93,8 @@
   width: calc(100% * 20 / 28);
   height: calc(100% * 4 / 28);
   background: var(--surface);
-  font-size: 22px;
+  font-size: clamp(14px, 7.6cqw, 22px);
+  white-space: nowrap;
   font-weight: 700;
   line-height: 1.1;
   letter-spacing: -0.03em;
@@ -101,6 +103,7 @@
 }
 
 .pad-empty.is-long span {
+  white-space: normal;
   height: calc(100% * 6 / 28);
 }
 

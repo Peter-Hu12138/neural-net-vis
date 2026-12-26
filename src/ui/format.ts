@@ -10,6 +10,9 @@ export const pct = (v: number, d = 1): string => `${(v * 100).toFixed(d)}%`;
 
 export const int = (v: number): string => Math.round(v).toLocaleString('en-US');
 
+/** Epochs so far. Point datasets run thousands of them; past 100 the decimals only flicker. */
+export const epochs = (v: number): string => (v < 100 ? v.toFixed(2) : int(Math.floor(v)));
+
 /** Compact label for a value printed inside a small matrix cell (at most ~5 characters). */
 export function formatCell(v: number): string {
   const a = Math.abs(v);

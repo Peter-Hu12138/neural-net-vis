@@ -704,7 +704,7 @@ function renderInput(el: HTMLElement, t: Trace): void {
         : `The ${noun(c.info)} enters as ${int(t.x.length)} numbers, one per pixel: 0 is the black background, 1 the brightest part of the picture. The training target is ${target}.`,
     ),
     formula(`x ∈ [0, 1]^(${H}×${W})`, false),
-    row(maps(`x · ${H}×${W} input`, t.x, { c: 1, h: H, w: W }, { px: 196, signed: false, max: 1, mark: { c: 0, y: y0, x: x0, h: 8, w: 8 } })),
+    row(maps(`x · ${H}×${W} input`, t.x, { c: 1, h: H, w: W }, { px: Math.min(336, 28 * Math.floor(room / 28)), signed: false, max: 1, mark: { c: 0, y: y0, x: x0, h: 8, w: 8 } })),
     work(lines),
   );
 }

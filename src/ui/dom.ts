@@ -117,4 +117,4 @@ export function mathLabel(label: string): HTMLElement {
   return frag;
 }
 
-export { fmt, int, pct } from './format';
+export { epochs, fmt, int, pct } from './format';

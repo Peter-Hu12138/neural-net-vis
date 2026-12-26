@@ -31,7 +31,8 @@
 .poster-name {
   position: absolute;
   top: 0.02em;
-  left: -0.015em;
+  /* Its stem stands on the margin of everything below it (the letter brings 0.055 em of its own). */
+  left: calc(var(--gutter) - 0.075em);
   margin: 0;
   font-size: min(21.5vw, 38vh);
   font-weight: 800;
@@ -94,7 +95,7 @@
   }
 
   .poster-name {
-    font-size: 29.4vw;
+    font-size: 27.2vw;
   }
 
   .poster-words {
@@ -105,5 +106,27 @@
 
   .poster-claim {
     font-size: 30px;
+  }
+}
+
+/* A phone on its side: the ways in come before the explanation. */
+@media (max-height: 480px) {
+  .poster {
+    min-height: 0;
+    height: calc(100svh - 64px);
+    padding-top: 0;
+  }
+
+  .poster-words {
+    gap: 10px;
+    padding-block: 16px;
+  }
+
+  .poster-claim {
+    font-size: 22px;
+  }
+
+  .poster-claim + p {
+    display: none;
   }
 }

@@ -7,7 +7,7 @@ import { controlFinding, fetchIndex, fetchModel, fetchTransfer, fmtBytes, layers
 import { blockSignature, matchBlocks, type Network } from '../nn/network';
 import type { Shape } from '../nn/types';
 import { store } from '../store';
-import { $, clear, h, int, pct } from './dom';
+import { $, clear, epochs, h, int, pct } from './dom';
 
 /**
  * Pretrained models, saving and loading, mounted into #models at the top of Architecture.
@@ -203,7 +203,7 @@ export function mountModelPanel(): ModelPanel {
       text = prov.origin.kind === 'random' ? `${text}; ${kept} of ${total} layers kept their weights through an edit` : `${kept} of ${total} layers from: ${text}`;
     }
     const s = store.status;
-    if (s && s.seen > 0) text += `, then trained here for ${s.epochFraction.toFixed(2)} epochs`;
+    if (s && s.seen > 0) text += `, then trained here for ${epochs(s.epochFraction)} epochs`;
     provLine.textContent = text;
     // Room for what training will add, so that its first step does not push the layers down.
     if (s && s.seen > 0) delete provBox.dataset.room;
@@ -214,7 +214,7 @@ export function mountModelPanel(): ModelPanel {
     if (!store.valid) evalLine.textContent = 'Fix the architecture under Layers to test it.';
     else if (!d) evalLine.textContent = `Waiting for ${store.info.name} to load…`;
     else if (!last) evalLine.textContent = `Testing on ${int(d.testY.length)} ${noun(store.info, d.testY.length)}…`;
-    else evalLine.textContent = `${pct(last.acc)} right on ${int(d.testY.length)} test ${noun(store.info, d.testY.length)}${last.step > 0 ? '' : START[prov.origin.kind]}`;
+    else evalLine.textContent = `${pct(last.acc)} right on ${int(d.testY.length)} test ${noun(store.info, d.testY.length)}${last.step > 0 ? '' : START[kept < total && prov.origin.kind === 'pretrained' ? 'random' : prov.origin.kind]}`;
   };
 
   /** Called after any rebuild the panel did not start: work out what is left of the origin. */

@@ -449,7 +449,13 @@ export function mountInspector(): void {
     if (C === 1) {
       // First conv layer on grey images: one kernel per filter, laid out as a grid.
       const gap = 16;
-      const { perRow, size, rows } = grid(F, availW, 54, Math.max(110, Math.min(180, availH - LAB)), gap);
+      // As many rows as make the kernels largest in the card's width and height.
+      let { perRow, size, rows } = grid(F, availW, 54, Math.max(110, Math.min(180, availH - LAB)), gap);
+      for (let n = rows + 1; n <= Math.min(F, 4); n++) {
+        const per = Math.ceil(F / n);
+        const s = Math.min(180, Math.floor((availW - 6 - (per - 1) * gap) / per), Math.floor(Math.max(availH, 340) / n) - LAB - 34);
+        if (s > size) [perRow, size, rows] = [per, s, n];
+      }
       const cell = Math.floor(size / k);
       const kw = k * cell;
       const ctx = fitCanvas(canvas, availW, rows * (kw + LAB + 34));
@@ -651,7 +657,7 @@ export function mountInspector(): void {
     // the labels do not fit side by side (many features on a phone) they turn upright instead.
     const roomy = N <= 12;
     const wide = Math.floor((availW - left - 12) / (N + 1));
-    let cw = numbers ? Math.max(48, Math.min(96, wide)) : Math.max(3, Math.min(roomy ? 96 : 44, wide));
+    let cw = numbers ? Math.max(48, Math.min(96, wide)) : Math.max(3, Math.min(roomy ? 150 : 44, wide));
     let upright = false;
     if (cols && roomy && !numbers) {
       const fit = Math.floor((availW - left - 12) / (N + 1));

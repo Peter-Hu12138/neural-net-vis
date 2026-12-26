@@ -35,6 +35,10 @@
   }
   .bp-main {
     padding-left: clamp(24px, 2.8vw, 40px);
+    /* The list of steps can be longer than a step: the step stays beside the reader. */
+    position: sticky;
+    top: var(--bar-h, 64px);
+    align-self: start;
   }
 }
 
@@ -153,6 +157,13 @@
 .steps .bp-step-tag {
   margin-left: 8px;
   color: var(--ink);
+}
+
+@media (min-width: 900px) and (pointer: fine) {
+  .steps li button {
+    min-height: 28px;
+    padding-block: 3px;
+  }
 }
 
 /* On a phone the steps are a short list that scrolls, so that the picture is never far. */
