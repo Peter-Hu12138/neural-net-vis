@@ -1304,7 +1304,7 @@ export function mountBackprop(): void {
   root.append(
     h(
       'div',
-      { class: 'bp' },
+      { class: 'bp', 'data-ground': 'pale' },
       h(
         'div',
         { class: 'bp-side', 'data-ground': 'ink' },

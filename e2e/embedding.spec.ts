@@ -313,17 +313,14 @@ test('t-SNE runs only on request, animates, and is kept when switching back', as
   // Hold the pointer still over the moving points: the tooltip, the ring and the preview always
   // name the same digit, the one now under the pointer (EMB-5).
   const box = (await canvas(page).boundingBox())!;
-  const spots = [
-    [0.5, 0.5],
-    [0.35, 0.4],
-    [0.62, 0.6],
-  ];
+  // Ten places, each held for three looks: the map moves, and any one place can be empty.
+  const spots = Array.from({ length: 10 }, (_, k) => [0.5 + (0.05 + 0.025 * k) * Math.cos(2.4 * k), 0.5 + (0.05 + 0.025 * k) * Math.sin(2.4 * k)]);
   let hovered = 0;
   let inconsistent = 0;
   let samples = 0;
   for (let i = 0; i < 30; i++) {
-    const [fx, fy] = spots[Math.floor(i / 10)];
-    if (i % 10 === 0) await page.mouse.move(box.x + fx * box.width, box.y + fy * box.height);
+    const [fx, fy] = spots[Math.floor(i / 3)];
+    if (i % 3 === 0) await page.mouse.move(box.x + fx * box.width, box.y + fy * box.height);
     await page.waitForTimeout(120);
     const s = await page.evaluate(() => {
       const tip = document.getElementById('tip')!;

@@ -8,7 +8,7 @@ Raster is checked at two levels:
 | Browser | Playwright + Chromium | `npm run test:e2e` | Every user-facing feature, run against the production build, with screenshots |
 | Adversarial review | Independent reviewer agents | sections 4 and 7 | The analysis views (08–11), then the datasets release: maths, behaviour, integration, design and code, each finding backed by a reproduction |
 
-Both suites run on GitHub for every push ([`check.yml`](../.github/workflows/check.yml)). At the time of writing **418 of 418 unit tests** and **173 of 173 browser tests** pass. There, a browser test that fails gets one more try, and the log lists it as flaky if it then passes; elsewhere there is no second try.
+Both suites run on GitHub for every push ([`check.yml`](../.github/workflows/check.yml)). At the time of writing **418 of 418 unit tests** and **175 of 175 browser tests** pass. There, a browser test that fails gets one more try, and the log lists it as flaky if it then passes; elsewhere there is no second try.
 
 ```bash
 npm install
