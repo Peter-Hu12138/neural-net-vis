@@ -18,15 +18,6 @@ export interface Scene {
 const dense = (act: Act, ...units: number[]): LayerSpec[] => units.map((u) => ({ kind: 'dense', units: u, act }));
 const adam = (lr: number): Hyper => ({ optimizer: 'adam', lr, batchSize: 10 });
 
-/** The cover: two interlocked spirals, three layers of sixteen units. */
-export const SPIRAL: Scene = {
-  data: { id: 'spiral', count: 1000, noise: 0.05, trainRatio: 0.5, seed: 1 },
-  spec: dense('leaky', 16, 16, 16),
-  hyper: adam(0.01),
-  pace: 2500,
-  rest: 30_000,
-};
-
 /** Step 1: two clouds of points, no hidden layer. */
 export const LINE: Scene = {
   data: { id: 'gauss', count: 600, noise: 0.1, trainRatio: 0.5, seed: 1 },

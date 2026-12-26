@@ -1,8 +1,7 @@
 import './datasetPicker.css';
-import { loading, setDataset, setFeatures, setPointsConfig, setTrainLimit } from '../actions';
+import { loading, setDataset, setPointsConfig, setTrainLimit } from '../actions';
 import { fixed } from '../analysis/stats';
 import { DATASETS, noun, sampleInput, type DatasetId, type DatasetInfo } from '../data/datasets';
-import { featureCatalog } from '../data/features';
 import { DEFAULT_SYNTHETIC, generate, type SyntheticId } from '../data/synthetic';
 import { store } from '../store';
 import { $, clear, h, int } from './dom';
@@ -10,14 +9,12 @@ import { drawSample, fitCanvas } from './draw';
 import { classColor, onThemeChange, palette } from './theme';
 
 /**
- * The dataset strip under the training bar: every dataset as a ruled index (grouped as images,
- * 2-D points and 3-D points) with a small preview of each, the "train on" subset control, and
- * for point datasets the generator settings and input features (as in the TensorFlow Playground).
+ * The dataset strip under the training bar: every dataset with a small picture of it, grouped as
+ * images, 2-D points and 3-D points; below, what the chosen one is, how much of it to train on, and
+ * for point datasets the generator's settings (as in the TensorFlow Playground).
  */
 
-const PREVIEW = 32;
-/** Matches .dsp-index's scroll-padding: where a snapped item's left edge sits. */
-const SNAP_PAD = 6;
+const PREVIEW = 36;
 const GROUPS: DatasetInfo['group'][] = ['Images', 'Points in 2-D', 'Points in 3-D'];
 const IMAGE_LIMITS = [null, 5_000, 1_000, 200];
 const POINT_LIMITS = [null, 100, 50, 20];
@@ -37,30 +34,6 @@ function fullTrainCount(info: DatasetInfo): number {
   if (info.kind === 'image') return info.image!.train;
   const c = store.pointsConfig;
   return pointTrainCount(info.classes.length, c.count, c.trainRatio);
-}
-
-const SUBS: Record<string, string> = { '₀': '0', '₁': '1', '₂': '2', '₃': '3' };
-const SUPS: Record<string, string> = { '²': '2', '³': '3' };
-
-/**
- * A feature label such as "x₁²" or "sin x₂" as text with <sub>/<sup> elements, so indices line up
- * in any font (few fonts carry subscript digits).
- */
-export function mathLabel(label: string): DocumentFragment {
-  const frag = document.createDocumentFragment();
-  let text = '';
-  const flush = () => {
-    if (text) frag.append(text);
-    text = '';
-  };
-  for (const ch of label) {
-    if (SUBS[ch] || SUPS[ch]) {
-      flush();
-      frag.append(h(SUBS[ch] ? 'sub' : 'sup', null, SUBS[ch] ?? SUPS[ch]));
-    } else text += ch;
-  }
-  flush();
-  return frag;
 }
 
 /** Screen position (u right, v up) of a 3-D point seen from slightly above and to the side. */
@@ -188,18 +161,24 @@ export function mountDatasetPicker(): void {
       ? `${info.classes.length} classes · ${int(info.image!.train)} training ${noun(info, 2)}`
       : `${info.dims}-D points · ${info.classes.length} classes`;
 
+  /** What a dataset is; for the chosen one, once it trains on a small part, what that will do. */
   function describe(info: DatasetInfo | null): void {
     shownInfo = info;
     const d = info ?? store.info;
+    const few = !info && store.trainLimit !== null;
     clear(about);
-    about.append(h('b', null, d.name), h('span', { class: 'dsp-facts' }, ` · ${facts(d)}. `), d.description);
+    about.append(h('b', null, d.name), ` · ${facts(d)}. `, few ? h('span', { class: 'dsp-few' }, memorised(d)) : d.description);
   }
+
+  const memorised = (d: DatasetInfo): string =>
+    d.kind === 'image'
+      ? 'So few are soon memorised: training accuracy runs far above test. A network trained on more data helps: reuse its features (Pretrained).'
+      : 'So few are soon memorised: training accuracy runs far above test, and the boundary bends around single points.';
 
   // ── Train on ──
   const trainSeg = h('div', { class: 'seg dsp-seg', role: 'group', 'aria-label': 'Train on' });
   const trainUnit = h('span', { class: 'dsp-unit' });
-  const trainHint = h('p', { class: 'hint dsp-train-hint' });
-  const train = h('div', { class: 'dsp-train' }, h('span', { class: 'label' }, 'Train on'), h('div', { class: 'dsp-train-row' }, trainSeg, trainUnit), trainHint);
+  const train = h('div', { class: 'dsp-field dsp-train' }, h('span', { class: 'label' }, 'Train on'), h('div', { class: 'dsp-control' }, trainSeg, trainUnit));
 
   let trainKind = '';
   const trainButtons: { v: number | null; b: HTMLButtonElement }[] = [];
@@ -224,17 +203,14 @@ export function mountDatasetPicker(): void {
     }
     for (const { v, b } of trainButtons) b.setAttribute('aria-pressed', String(store.trainLimit === v));
     trainUnit.textContent = `of ${int(full)} ${noun(info, full)}`;
-    trainHint.textContent =
-      info.kind === 'image'
-        ? 'Few examples are memorised: training accuracy runs far above test. Transfer learning reuses features learned on more data.'
-        : 'Few examples are memorised: training accuracy runs far above test, and the boundary bends around single points.';
+    if (!shownInfo) describe(null);
   };
 
   // ── Point-data controls ──
   const points = h('div', { class: 'dsp-points', hidden: true });
 
   const slider = (id: string, label: string, min: number, max: number, step: number, value: () => number, show: (v: number) => string, commit: (v: number) => void) => {
-    const input = h('input', { type: 'range', id, class: 'ds-range', min: String(min), max: String(max), step: String(step) }) as HTMLInputElement;
+    const input = h('input', { type: 'range', id, class: 'range', min: String(min), max: String(max), step: String(step) }) as HTMLInputElement;
     const out = h('output', { class: 'dsp-value', for: id });
     let timer: ReturnType<typeof setTimeout> | null = null;
     const sync = () => {
@@ -251,7 +227,7 @@ export function mountDatasetPicker(): void {
         commit(v);
       }, 250);
     });
-    const el = h('div', { class: 'dsp-field' }, h('label', { class: 'label', for: id }, label), h('div', { class: 'dsp-control' }, input, out));
+    const el = h('div', { class: 'dsp-field' }, h('div', { class: 'dsp-line' }, h('label', { class: 'label', for: id }, label), out), h('div', { class: 'dsp-control' }, input));
     return { el, sync };
   };
 
@@ -271,75 +247,14 @@ export function mountDatasetPicker(): void {
     for (const { n, b } of countButtons) b.setAttribute('aria-pressed', String(store.pointsConfig.count === n));
   };
 
-  const regen = h('button', { type: 'button', class: 'btn btn-sm', id: 'dsp-regenerate', title: 'Draw a new random sample with the same settings' }, 'Regenerate');
+  const regen = h('button', { type: 'button', class: 'btn btn-sm dsp-regen', id: 'dsp-regenerate', title: 'Draw a new random sample with the same settings' }, 'Regenerate');
   regen.addEventListener('click', () => setPointsConfig({ seed: store.pointsConfig.seed + 1 }));
 
-  const feats = h('div', { class: 'dsp-feats', role: 'group', 'aria-labelledby': 'dsp-feat-label' });
-  const featNote = h('p', { class: 'hint dsp-feat-note' });
-  const note = (text: string) => {
-    clear(featNote);
-    featNote.append(mathLabel(text));
-  };
-  // The Playground's lesson, with an example in the current number of dimensions.
-  const playground = () =>
-    store.info.dims === 3
-      ? 'Hand-made features can make a simple model enough: with x₁², x₂² and x₃², the ball and the shell of Shells are split by a flat plane, so even the Linear preset solves it.'
-      : 'Hand-made features can make a simple model enough: with x₁² and x₂², the Circle classes are split by a straight line, so even the Linear preset solves it.';
-  let featDims = 0;
-  const featButtons: { id: string; title: string; b: HTMLButtonElement }[] = [];
-  const renderFeatures = () => {
-    const info = store.info;
-    if (info.kind !== 'points') return;
-    const dims = info.dims!;
-    if (featDims !== dims) {
-      // Built once per dimension, then updated in place, so a toggled chip keeps its focus.
-      featDims = dims;
-      clear(feats);
-      featButtons.length = 0;
-      for (const f of featureCatalog(dims)) {
-        const b = h('button', { type: 'button', class: 'ds-feat', 'aria-pressed': 'false', 'aria-label': f.label, 'data-feature': f.id }, mathLabel(f.label)) as HTMLButtonElement;
-        b.addEventListener('click', () => {
-          const now = new Set(store.features);
-          if (now.has(f.id)) {
-            if (now.size === 1) {
-              note('Keep at least one feature on: the network needs an input.');
-              return;
-            }
-            now.delete(f.id);
-          } else now.add(f.id);
-          // Keep the catalogue order, so the inputs always appear in the same order.
-          setFeatures(featureCatalog(dims).map((d) => d.id).filter((id) => now.has(id)));
-          note(playground());
-        });
-        featButtons.push({ id: f.id, title: f.title, b });
-        feats.append(b);
-      }
-    }
-    const on = new Set(store.features);
-    for (const { id, title, b } of featButtons) {
-      const pressed = on.has(id);
-      const last = pressed && on.size === 1;
-      b.setAttribute('aria-pressed', String(pressed));
-      if (last) b.setAttribute('aria-disabled', 'true');
-      else b.removeAttribute('aria-disabled');
-      b.title = last ? `${title}. Keep at least one feature on.` : title;
-    }
-  };
+  points.append(regen, noise.el, h('div', { class: 'dsp-field' }, h('span', { class: 'label', id: 'dsp-count-label' }, 'Points'), countSeg), share.el);
 
-  points.append(
-    h(
-      'div',
-      { class: 'dsp-points-row' },
-      noise.el,
-      h('div', { class: 'dsp-field' }, h('span', { class: 'label', id: 'dsp-count-label' }, 'Points'), countSeg),
-      share.el,
-      h('div', { class: 'dsp-field dsp-regen' }, regen),
-      h('div', { class: 'dsp-field dsp-feat-field' }, h('span', { class: 'label', id: 'dsp-feat-label' }, 'Input features'), feats),
-    ),
-    featNote,
+  root.append(
+    h('div', { class: 'dsp' }, index, h('div', { class: 'dsp-row' }, h('div', { class: 'dsp-about-col' }, about, status), h('div', { class: 'dsp-settings' }, points, train))),
   );
-
-  root.append(h('div', { class: 'dsp' }, index, h('div', { class: 'dsp-row' }, h('div', { class: 'dsp-about-col' }, about, status), train), points));
 
   // ── Previews ──
   const paintPreview = (it: Item) => {
@@ -451,8 +366,6 @@ export function mountDatasetPicker(): void {
     noise.sync();
     share.sync();
     renderCount();
-    renderFeatures();
-    note(playground());
   };
 
   const onDataset = () => {
@@ -481,7 +394,7 @@ export function mountDatasetPicker(): void {
     const ir = index.getBoundingClientRect();
     const br = btn.getBoundingClientRect();
     // Aligned at its start, which is also where the strip's scroll snapping would put it.
-    if (br.left < ir.left || br.right > ir.right) index.scrollLeft += br.left - ir.left - SNAP_PAD;
+    if (br.left < ir.left || br.right > ir.right) index.scrollLeft += br.left - ir.left;
   };
   let lastWidth = 0;
   if (typeof ResizeObserver !== 'undefined') {

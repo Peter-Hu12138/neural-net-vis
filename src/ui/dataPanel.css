@@ -1,180 +1,402 @@
-/* Section 07 Data (src/ui/dataPanel.ts). */
+/* Data (src/ui/dataPanel.ts): test images to pick and the reader's own, or the points of a point set.
+   The field for dropping pictures is styled in drawpad.css, as Draw has one too. */
 
-/* Mistakes in the test grid: red frame and red true→predicted tag. */
-.sample-grid .thumb.is-wrong {
-  border-color: var(--accent);
+#datapanel .panel-title {
+  margin-bottom: 10px;
 }
 
-.thumb-label.is-wrong {
-  color: var(--accent);
-}
+/* ── Images ───────────────────────────────────────────── */
 
-/* Glyph → class name key for datasets with named classes. */
-.dp-key {
+.dp-images {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
-  gap: 2px 16px;
-  margin: 12px 0 0;
-  padding-top: 8px;
-  border-top: 1px solid var(--hair);
-  font-size: 12.5px;
+  gap: clamp(32px, 3.4vw, 56px);
+}
+
+.dp-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+#datapanel .dp-head .panel-title {
+  margin: 0;
+}
+
+/* Sixty images: the numbers of columns all divide sixty, so the last row is always full. */
+.sample-grid {
+  display: grid;
+  grid-template-columns: repeat(20, minmax(0, 1fr));
+  gap: 10px 6px;
+}
+
+@media (max-width: 1199px) {
+  .sample-grid {
+    grid-template-columns: repeat(15, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 759px) {
+  .sample-grid {
+    grid-template-columns: repeat(10, minmax(0, 1fr));
+    gap: 8px 4px;
+  }
+}
+
+.sample-grid .thumb {
+  width: 100%;
+}
+
+/* White rings would vanish on the red ground's white pictures: here they are black. */
+#datapanel .thumb canvas {
+  box-shadow: none;
+}
+
+#datapanel .thumb:hover canvas {
+  box-shadow: 0 0 0 2px var(--ink);
+}
+
+#datapanel .thumb[aria-pressed='true'] canvas {
+  box-shadow: 0 0 0 4px var(--ink);
+}
+
+#datapanel .thumb-label {
+  margin-top: 4px;
+  padding: 1px 0;
+}
+
+/* A mistake: what it is and what the network reads. */
+#datapanel .thumb-label.is-wrong {
+  background: var(--ink);
+  color: var(--on-ink);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.dp-grid-note {
+  margin-top: 14px;
+}
+
+/* The numbers of the classes that have names. */
+.dp-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  margin: 10px 0 0;
+  font-size: 14px;
 }
 
 .dp-key div {
   display: flex;
-  gap: 8px;
-  align-items: baseline;
-  min-width: 0;
+  gap: 6px;
 }
 
 .dp-key dt {
-  font: 600 12px var(--mono);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
 }
 
 .dp-key dd {
   margin: 0;
+}
+
+.dp-own {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 32px 20px;
+}
+
+@media (min-width: 900px) {
+  .dp-own {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+#datapanel .drop,
+.dp-yours.unknown {
+  min-height: 210px;
+}
+
+/* The reader's own images; until there are any, an even screen of dots as large as the field that
+   takes them. */
+.dp-yours:not(.unknown) {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(56px, 1fr));
+  gap: 10px 6px;
+}
+
+.custom-summary {
+  margin: 10px 0 0;
+  font-size: 14px;
+}
+
+.uploads {
+  container-type: inline-size;
+  display: grid;
+  gap: 4px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.uploads:empty {
+  display: none;
+}
+
+.upload {
+  display: grid;
+  grid-template-columns: 72px 72px minmax(0, 1fr) auto;
+  gap: 4px 14px;
+  align-items: start;
+  padding: 14px;
+}
+
+.upload.is-failed {
+  display: block;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.upload > :is(img, canvas, .unknown) {
+  width: 72px !important;
+  height: 72px !important;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+
+.upload-meta {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.upload-name {
   overflow: hidden;
+  font-size: 13px;
+  color: var(--muted);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.dp-upload-actions {
+.upload-pred {
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.upload-pred b {
+  font-size: 17px;
+  font-weight: 800;
+}
+
+/* The ten digits stay in one row. */
+.upload-meta .chips {
   display: grid;
-  gap: 6px;
+  grid-template-columns: repeat(10, minmax(0, 1fr));
+}
+
+.upload-meta .chip {
+  min-width: 0;
 }
 
 .upload-meta .field {
-  max-width: 200px;
+  max-width: 220px;
 }
 
-/* ── Point datasets ── */
+.dp-upload-actions {
+  display: grid;
+  gap: 4px;
+}
+
+.dp-upload-actions .tag {
+  padding-block: 8px;
+  text-align: center;
+}
+
+/* In a narrow column the pictures keep a row of their own with the buttons under everything. */
+@container (max-width: 559px) {
+  .upload {
+    grid-template-columns: 72px 72px minmax(0, 1fr);
+  }
+  :is(.upload-meta, .dp-upload-actions) {
+    grid-column: 1 / -1;
+  }
+  .dp-upload-actions {
+    display: flex;
+    flex-wrap: wrap;
+  }
+}
+
+/* ── Points ───────────────────────────────────────────── */
+
+.dp-points {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 32px 20px;
+}
+
+/* Two plots of a plane leave room for the figures beside them; four plots of a space do not. */
+@media (min-width: 1000px) {
+  .dp-points:not(.is-3d) {
+    grid-template-columns: minmax(0, 2.6fr) minmax(280px, 1fr);
+  }
+  .is-3d .dp-plots {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .is-3d .dp-side {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 20px;
+  }
+}
 
 .dp-plots {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px 16px;
-  min-width: 0;
-  max-width: 640px;
+  gap: 20px;
+}
+
+@media (max-width: 559px) {
+  .dp-plots {
+    gap: 16px 8px;
+  }
+  .dp-points:not(.is-3d) .dp-plots {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .dp-panel {
   display: grid;
-  gap: 4px;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 8px;
   min-width: 0;
 }
 
 .dp-plot {
   display: block;
-  cursor: default;
+}
+
+.dp-plot:focus-visible {
+  outline-offset: 0;
 }
 
 .dp-plot-title {
   margin: 0;
-  font-size: 13px;
+  font-size: 15px;
+  line-height: 1.2;
+}
+
+.dp-plot-title b {
+  margin-right: 4px;
+  font-size: 19px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
 }
 
 .dp-plot-stat {
   margin: 0;
-  font: 500 11.5px var(--mono);
-  color: var(--muted);
+  font-size: 14px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
 }
 
 .dp-plot-note {
-  margin-top: 12px;
+  margin-top: 14px;
 }
 
-/* A small red ring, as drawn around misclassified points. */
+/* The ring around a mistake, as in the plots. */
 .dp-ring {
   display: inline-block;
-  width: 9px;
-  height: 9px;
-  border: 1.5px solid var(--accent);
+  width: 10px;
+  height: 10px;
+  border: 1.5px solid var(--ink);
   border-radius: 50%;
   vertical-align: -1px;
 }
 
 .dp-side {
   display: grid;
-  gap: 22px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 28px;
   align-content: start;
   min-width: 0;
 }
 
 .dp-caption {
-  margin: 0 0 6px;
-  font: 500 12px var(--mono);
-  color: var(--muted);
+  margin: 0 0 8px;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
 }
 
+/* Rows of figures, with the hairline a table needs. */
 .dp-vec,
 .dp-counts {
-  border-collapse: collapse;
   width: 100%;
-  max-width: 360px;
-  font-size: 13px;
-}
-
-.dp-vec th,
-.dp-vec td,
-.dp-counts th,
-.dp-counts td {
-  padding: 3px 8px 3px 0;
-  border-bottom: 1px solid var(--hair);
-  text-align: left;
-  font-weight: 400;
-}
-
-.dp-vec th[scope='colgroup'] {
-  padding-top: 10px;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--muted);
-  border-bottom: 1px solid var(--ink);
-}
-
-.dp-vec tr:first-child th[scope='colgroup'] {
-  padding-top: 0;
-}
-
-.dp-vec th[scope='row'] {
-  width: 64px;
-  font-family: var(--mono);
-}
-
-.dp-vec td.num,
-.dp-counts .num {
-  font-family: var(--mono);
+  border-collapse: collapse;
+  font-size: 14px;
   font-variant-numeric: tabular-nums;
+}
+
+:is(.dp-vec, .dp-counts) :is(th, td) {
+  padding: 5px 0;
+  border-bottom: 1px solid var(--hair);
+  font-weight: 500;
+  text-align: left;
+}
+
+:is(.dp-vec, .dp-counts) .num {
   text-align: right;
 }
 
-.dp-vec td.num {
-  width: 64px;
+.dp-counts thead th,
+.dp-vec th[scope='colgroup'] {
+  padding-top: 0;
+  border-bottom: 0;
+  font-size: 13px;
 }
 
-.dp-vec sub,
-.dp-vec sup,
-.dp-plot-title sub,
-.dp-plot-title sup {
+.dp-vec tr:not(:first-child) th[scope='colgroup'] {
+  padding-top: 14px;
+}
+
+.dp-vec th[scope='row'] {
+  width: 60px;
+}
+
+.dp-vec td.num {
+  width: 60px;
+}
+
+.dp-vec td:last-child:not(.num) {
+  padding-left: 16px;
+}
+
+:is(.dp-vec, .dp-plot-title) :is(sub, sup) {
   font-size: 0.72em;
   line-height: 0;
 }
 
-/* A value in [−1, 1] as a bar from the middle: red right for positive, blue left for negative. */
+.dp-vec + .hint {
+  margin-top: 10px;
+}
+
+.dp-counts .dp-total :is(th, td) {
+  border-bottom: 0;
+  font-weight: 800;
+}
+
+/* A value from −1 to 1 as a bar from the middle: positive to the right, negative to the left. */
 .dp-bar {
   position: relative;
   display: block;
-  height: 10px;
+  height: 12px;
   min-width: 80px;
-  background: linear-gradient(var(--hair), var(--hair)) 50% 0 / 1px 100% no-repeat;
+  background: linear-gradient(var(--ink), var(--ink)) 50% 0 / 1px 100% no-repeat;
 }
 
 .dp-bar i {
   position: absolute;
-  top: 1px;
-  bottom: 1px;
+  inset-block: 0;
 }
 
 .dp-bar i.is-pos {
@@ -185,26 +407,7 @@
   background: var(--neg);
 }
 
-.dp-counts thead th {
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--muted);
-  border-bottom: 1px solid var(--ink);
-}
-
-.dp-counts thead th.num {
-  text-align: right;
-}
-
-.dp-counts .dp-total th,
-.dp-counts .dp-total td {
-  font-weight: 700;
-  border-bottom: 0;
-}
-
-/* A class's mark (shape and colour), as on the plots. */
+/* A class's mark, as in the plots. */
 .dp-swatch {
   display: inline-block;
   width: 13px;
@@ -219,39 +422,27 @@
 }
 
 .dp-custom {
-  list-style: none;
-  margin: 0 0 8px;
-  padding: 0;
   display: grid;
-  max-width: 480px;
-  border-top: 1px solid var(--ink);
-}
-
-.dp-custom:empty {
-  border-top: 0;
+  gap: 4px;
+  margin: 0 0 10px;
+  padding: 0;
+  list-style: none;
 }
 
 .dp-custom li {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto auto;
   align-items: center;
-  gap: 8px;
-  padding: 6px 0;
-  border-bottom: 1px solid var(--hair);
-  font-size: 13px;
+  gap: 4px;
+  font-size: 14px;
 }
 
-.dp-custom .dp-swatch {
-  margin-right: 0;
-}
-
-/* The class, then the coordinates, which move to a second line as a whole on a narrow screen. */
 .dp-custom-text {
   min-width: 0;
 }
 
-.dp-custom-text .mono {
-  font-size: 12px;
-  color: var(--muted);
+/* The coordinates move to a second line as a whole. */
+.dp-custom-text .num {
+  font-size: 13px;
   white-space: nowrap;
 }

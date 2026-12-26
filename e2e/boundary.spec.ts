@@ -79,7 +79,8 @@ async function settled(page: Page, selector: string) {
 
 /** Pixel position (CSS px, relative to the canvas) of data coordinates (u, v) on a plane map. */
 async function at(page: Page, u: number, v: number, sel = '#boundary .bd-2d canvas.bd-plane') {
-  await page.locator(sel).scrollIntoViewIfNeeded();
+  // In the middle of the window: at its top the training bar would lie over the plot.
+  await page.locator(sel).evaluate((e) => e.scrollIntoView({ block: 'center' }));
   const box = (await page.locator(sel).boundingBox())!;
   const [x, y, w, h] = (await page.locator(sel).getAttribute('data-plot'))!.split(' ').map(Number);
   const r = Number(await page.locator(sel).getAttribute('data-r'));
@@ -103,12 +104,9 @@ test('circle: the class regions on the canvas match the network’s predictions'
     const dpr = c.width / c.getBoundingClientRect().width;
     const ctx = c.getContext('2d')!;
     const cs = getComputedStyle(document.documentElement);
-    const hex = (n: string) => {
-      const s = cs.getPropertyValue(n).trim().slice(1);
-      return [0, 2, 4].map((i) => parseInt(s.slice(i, i + 2), 16));
-    };
-    const surface = hex('--surface');
-    const cats = [hex('--cat-0'), hex('--cat-1')];
+    const rgb = (n: string) => cs.getPropertyValue(n).match(/[\d.]+/g)!.slice(0, 3).map(Number); // "rgb(43, 92, 255)"
+    const surface = rgb('--surface');
+    const cats = [rgb('--field-0'), rgb('--field-1')];
     const pts = store.data.points;
     const all = [pts.trainCoords, pts.testCoords];
     const toPx = (u: number, v: number) => [px + ((u + r) / (2 * r)) * pw, py + ((r - v) / (2 * r)) * ph];
@@ -152,7 +150,7 @@ test('circle: the class regions on the canvas match the network’s predictions'
   expect(result.checked, 'enough clear spots to compare').toBeGreaterThan(25);
   expect(result.agree / result.checked, result.misses.join('; ')).toBeGreaterThanOrEqual(0.97);
 
-  // The read-out under the plot matches the latest evaluation.
+  // The read-out below the plot matches the latest evaluation.
   const acc = await page.evaluate(() => (window as any).raster.store.evals.at(-1).acc);
   await expect(page.locator('#boundary .bd-metrics')).toContainText(`${(100 * acc).toFixed(1)}%`);
   await page.locator('#draw').screenshot({ path: `${SHOTS}/15-boundary-2d-light.png`, style: SHOT_STYLE });

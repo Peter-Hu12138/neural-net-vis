@@ -1,4 +1,3 @@
-import './datasetPicker.css';
 import './drawpad.css';
 import { addCustom, setProbe, testProbe } from '../actions';
 import { fixed } from '../analysis/stats';
@@ -26,7 +25,7 @@ import { SKETCHES, smoothPath, type SketchDigit } from './sketches';
 import { onThemeChange, palette } from './theme';
 
 /**
- * Section 03 for image datasets: try the network on your own input.
+ * Draw, and Try a photo: the network on the reader's own input.
  * - Draw (MNIST, Fashion-MNIST): a drawing pad classified live; label a drawing to train on it.
  * - Photo (CIFAR-10, Fashion-MNIST): drop, paste or choose a photo, or start from a test image; see
  *   the photo, the exact input the network gets, and the class probabilities, and nudge the input
@@ -40,7 +39,7 @@ const VIEW = 150; // CSS px of the photo and input previews
 
 export const drawState = { x: null as Float32Array | null };
 
-// ── Image files → network inputs (shared with section 07) ──
+// ── Image files → network inputs (shared with the data panel) ──
 
 /** Decodes an image file. The object URL stays valid until it is revoked. */
 export async function readImageFile(file: File): Promise<{ img: HTMLImageElement; url: string }> {
@@ -114,6 +113,38 @@ export function privateNetwork(): () => Network {
 
 const named = (info: DatasetInfo) => info.classes.some((c, k) => c !== String(k));
 
+/**
+ * An empty input: a dot for every pixel. The dots inside `margin`, the part that the dataset's own
+ * digits fill, are printed a little heavier, which shows where a drawing ends up.
+ */
+function dotRaster(cols: number, rows: number, margin: number): SVGSVGElement {
+  const NS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('viewBox', `0 0 ${cols} ${rows}`);
+  svg.setAttribute('aria-hidden', 'true');
+  for (const inside of [false, true]) {
+    let d = '';
+    for (let y = 0; y < rows; y++) {
+      for (let x = 0; x < cols; x++) {
+        // A line of no length with round ends is a dot, and all of them are one path.
+        if (Math.min(x, y, cols - 1 - x, rows - 1 - y) >= margin === inside) d += `M${x}.5 ${y}.5h0`;
+      }
+    }
+    if (!d) continue;
+    const path = document.createElementNS(NS, 'path');
+    path.setAttribute('d', d);
+    if (inside) path.setAttribute('class', 'is-inside');
+    svg.append(path);
+  }
+  return svg;
+}
+
+/**
+ * How large the dots of a screen are that prints `share` of its paper: their radius, as a part of
+ * the distance between two rows. The dots touch when 79% is printed, and close to solid ink at 100%.
+ */
+const dotRadius = (share: number) => (share < 0.785 ? Math.sqrt(share / (2 * Math.PI)) : 0.354 + (share - 0.785));
+
 type Mode = 'draw' | 'photo';
 
 /** Where the photo panel's input comes from. */
@@ -133,17 +164,20 @@ export function mountDrawpad(): Drawpad {
 
   // ── Draw ──
   const pad = h('canvas', { class: 'pad', width: SIZE * SCALE, height: SIZE * SCALE, 'aria-label': 'Drawing pad: draw a digit with the mouse, a pen or a finger' }) as HTMLCanvasElement;
-  const empty = h('div', { class: 'pad-empty' }, 'Draw a digit here');
-  const guide = h('div', { class: 'pad-guide', 'aria-hidden': 'true' });
+  // Nothing drawn yet: the network's input as a raster of dots, and what to do with it.
+  const invite = h('span', null, 'Draw a digit here');
+  const empty = h('div', { class: 'pad-empty' }, invite);
   const ctx = pad.getContext('2d', { willReadFrequently: true })!;
   ctx.scale(SCALE, SCALE);
   const clearBtn = h('button', { type: 'button', class: 'btn btn-sm' }, 'Clear');
   const padHint = h('span', { class: 'hint' }, 'Classified live as you draw.');
-  const drawPanel = h('div', { class: 'dp-draw' }, h('div', { class: 'pad-wrap' }, pad, guide, empty), h('div', { class: 'pad-tools' }, clearBtn, padHint));
+  const padWrap = h('div', { class: 'pad-wrap', 'data-ground': 'paper' }, pad, empty);
+  const drawPanel = h('div', { class: 'dp-draw' }, padWrap, h('div', { class: 'pad-tools' }, clearBtn, padHint));
 
   // ── Photo ──
   const photoInput = h('input', { type: 'file', accept: 'image/*', id: 'photo-input', class: 'dp-file' }) as HTMLInputElement;
-  const photoDrop = h('label', { class: 'drop dp-photo-drop', for: 'photo-input' }, h('b', null, 'Drop, paste or choose a photo'), h('span', { class: 'hint' }, 'It is cropped to its centre square and averaged down to 32×32 pixels.'));
+  const photoHint = h('span', { class: 'hint' }, 'It is cropped to its centre square and averaged down to 32×32 pixels.');
+  const photoDrop = h('label', { class: 'drop dp-photo-drop', 'data-ground': 'paper', for: 'photo-input' }, h('span', { class: 'drop-words' }, h('b', null, 'Drop, paste or choose a photo'), photoHint));
   const randomBtn = h('button', { type: 'button', class: 'btn btn-sm', id: 'photo-random' }, 'Random test image');
   const flipBtn = h('button', { type: 'button', class: 'btn btn-sm', id: 'photo-flip', 'aria-pressed': 'false', title: 'Mirror the input left to right' }, 'Flip ↔');
   const resetBtn = h('button', { type: 'button', class: 'btn btn-sm', id: 'photo-reset', disabled: true, title: 'Undo flip, brightness and contrast' }, 'Undo changes');
@@ -151,11 +185,11 @@ export function mountDrawpad(): Drawpad {
   const inputCanvas = h('canvas', { class: 'dp-input', role: 'img', 'aria-label': 'The network input, pixel for pixel' }) as HTMLCanvasElement;
   const origCap = h('figcaption', null, 'Original');
   const inputCap = h('figcaption', null, 'Input');
-  const photoCaption = h('p', { class: 'dp-photo-caption' });
+  const photoCaption = h('p', { class: 'hint dp-photo-caption' });
   const range = (id: string, label: string, min: number, max: number, step: number, show: (v: number) => string) => {
-    const input = h('input', { type: 'range', id, class: 'ds-range', min: String(min), max: String(max), step: String(step) }) as HTMLInputElement;
+    const input = h('input', { type: 'range', id, class: 'range', min: String(min), max: String(max), step: String(step) }) as HTMLInputElement;
     const out = h('output', { class: 'dp-value', for: id });
-    const el = h('div', { class: 'dp-field' }, h('label', { class: 'label', for: id }, label), h('div', { class: 'dp-control' }, input, out));
+    const el = h('div', { class: 'dp-field' }, h('label', { class: 'label', for: id }, label), out, input);
     return { el, input, out, show };
   };
   const signed = (v: number) => (v > 0 ? `+${fixed(v, 2)}` : fixed(v, 2));
@@ -177,12 +211,16 @@ export function mountDrawpad(): Drawpad {
   let mode: Mode = 'draw';
 
   // ── Prediction ──
+  // The answer is printed as a screen of dots, as dense as the network is sure of it.
   const digit = h('div', { class: 'pred-digit is-empty', 'aria-live': 'polite' }, '?');
   const conf = h('div', { class: 'pred-conf' }, 'No drawing yet');
+  const print = (share: number) => digit.style.setProperty('--dot-radius', dotRadius(share).toFixed(3));
   const mini = h('canvas', { class: 'pred-mini', role: 'img', 'aria-label': 'Your drawing as the network sees it', title: 'What the network sees: your drawing scaled to 28×28 and centred' }) as HTMLCanvasElement;
+  const seenTile = h('span', { class: 'pred-tile unknown', 'data-ground': 'paper' }, mini);
+  const seen = h('div', { class: 'pred-seen' }, seenTile, h('span', { class: 'label', 'aria-hidden': 'true' }, 'What the network sees'));
   const bars = h('div', { class: 'bars' });
-  const prediction = h('div', { class: 'prediction' }, h('div', { class: 'pred-big' }, h('span', { class: 'label' }, 'Prediction'), digit, conf, mini), bars);
-  let rows: { k: number; row: HTMLElement; fill: HTMLElement; pctEl: HTMLElement }[] = [];
+  const prediction = h('div', { class: 'prediction', role: 'group', 'aria-label': 'Prediction' }, h('div', { class: 'pred-big' }, digit, conf, seen), bars);
+  let rows: { k: number; row: HTMLElement; track: HTMLElement; fill: HTMLElement; pctEl: HTMLElement }[] = [];
   let order = '';
   const buildRows = () => {
     clear(bars);
@@ -191,15 +229,18 @@ export function mountDrawpad(): Drawpad {
     bars.classList.toggle('is-named', named(info));
     rows = info.classes.map((name, k) => {
       const fill = h('span', { class: 'bar-fill', style: { width: '0%' } });
+      // Dots until there is an answer: not known yet, which is not the same as 0%.
+      const track = h('span', { class: 'bar-track unknown' }, fill);
       const pctEl = h('span', { class: 'bar-pct' }, '–');
-      const row = h('div', { class: 'bar-row' }, h('span', { class: 'bar-name', title: name }, named(info) ? name : String(k)), h('span', { class: 'bar-track' }, fill), pctEl);
+      const row = h('div', { class: 'bar-row' }, h('span', { class: 'bar-name', title: name }, named(info) ? name : String(k)), track, pctEl);
       bars.append(row);
-      return { k, row, fill, pctEl };
+      return { k, row, track, fill, pctEl };
     });
   };
 
   // ── Add to training set (drawings) ──
-  const addMsg = h('p', { class: 'hint' }, 'Teach the network your handwriting: label this drawing and it joins the training set.');
+  const ADD_HINT = 'Label it, and the network trains on it too.';
+  const addMsg = h('p', { class: 'hint' }, ADD_HINT);
   const addPick = h('div', { class: 'dp-add-pick' });
   const addTrain = h('div', { class: 'add-train' }, h('span', { class: 'label' }, 'Add to training set as'), addPick, addMsg);
   const addDrawing = (k: number) => {
@@ -281,13 +322,16 @@ export function mountDrawpad(): Drawpad {
     ctx.stroke();
   };
 
+  const inked = (on: boolean) => {
+    hasInk = on;
+    padWrap.classList.toggle('has-ink', on);
+  };
   const begin = (p: { x: number; y: number }) => {
     drawing = true;
     last = p;
     lastMid = last;
     stroke(last, null, last);
-    hasInk = true;
-    empty.hidden = true;
+    inked(true);
     queue();
   };
   const extend = (p: { x: number; y: number }) => {
@@ -339,8 +383,7 @@ export function mountDrawpad(): Drawpad {
   const clearPad = () => {
     sketching = 0;
     ctx.clearRect(0, 0, SIZE, SIZE);
-    hasInk = false;
-    empty.hidden = false;
+    inked(false);
     drawState.x = null;
     queue();
   };
@@ -377,8 +420,10 @@ export function mountDrawpad(): Drawpad {
     if (!x || store.net.inputSize !== x.length || store.net.classes !== rows.length) {
       if (digit.textContent !== '?') digit.textContent = '?'; // unchanged text is not announced again
       digit.classList.add('is-empty');
+      print(0.18);
       conf.textContent = emptyText;
       for (const r of rows) {
+        r.track.classList.add('unknown');
         r.fill.style.width = '0%';
         r.pctEl.textContent = '–';
         r.row.classList.remove('is-top');
@@ -391,9 +436,11 @@ export function mountDrawpad(): Drawpad {
     const word = isNamed ? info.classes[best] : String(best);
     if (digit.textContent !== word) digit.textContent = word;
     digit.classList.remove('is-empty');
-    conf.textContent = `${fixed(probs[best] * 100, 1)}% confident`;
+    print(probs[best]);
+    conf.replaceChildren(h('b', null, `${fixed(probs[best] * 100, 1)}%`), ' confident');
     for (const r of rows) {
       const p = probs[r.k];
+      r.track.classList.remove('unknown');
       r.fill.style.width = `${(p * 100).toFixed(1)}%`;
       r.pctEl.textContent = `${fixed(p * 100, 1)}%`;
       r.row.classList.toggle('is-top', r.k === best);
@@ -421,6 +468,7 @@ export function mountDrawpad(): Drawpad {
     }
     drawState.x = x;
     showPrediction(x, 'No drawing yet');
+    seen.classList.toggle('is-empty', !x);
     paintThumb(mini, x ?? blank(), 28, 28, 56);
     if (!x) {
       if (fromPad && store.probe?.key === 'draw') setProbe({ x: blank(), label: null, caption: 'Your drawing (empty)', key: 'draw' });
@@ -550,7 +598,7 @@ export function mountDrawpad(): Drawpad {
     probeTimer = null;
     lastProbe = now;
     if (source.kind === 'sample' && !isAdjusted(adj)) {
-      // An untouched sample is just that sample (keeps 07's selection and the label in sync).
+      // An untouched sample is just that sample (keeps the data panel's selection and the label in sync).
       if (store.probe?.key !== source.key) setProbe({ x: source.x, label: source.label, caption: source.caption, key: source.key });
       return;
     }
@@ -600,7 +648,7 @@ export function mountDrawpad(): Drawpad {
       if (f) loadPhoto(f);
     });
   }
-  // A pasted image goes to the photo panel while it is on screen (section 07 takes it otherwise).
+  // A pasted image goes to the photo panel while it is on screen (the data panel takes it otherwise).
   window.addEventListener('paste', (e) => {
     if (!active() || mode !== 'photo' || !onScreen) return;
     const f = Array.from(e.clipboardData?.files ?? []).find((q) => q.type.startsWith('image/'));
@@ -639,7 +687,7 @@ export function mountDrawpad(): Drawpad {
     });
   }
 
-  // Inputs chosen elsewhere on the page (07, 02) show up here, so they can be nudged. New data
+  // Inputs chosen elsewhere on the page show up here, so they can be nudged. New data
   // (a different "train on" subset) also resets the page's input; the reader's photo stays.
   let dataSeen = store.data;
   store.on('probe', () => {
@@ -661,7 +709,7 @@ export function mountDrawpad(): Drawpad {
     mode = m;
     drawPanel.hidden = m !== 'draw';
     addTrain.hidden = m !== 'draw';
-    mini.hidden = m !== 'draw';
+    seen.hidden = m !== 'draw';
     photoPanel.hidden = m !== 'photo';
     if (m === 'photo') {
       // Start from whatever the page is showing.
@@ -677,14 +725,15 @@ export function mountDrawpad(): Drawpad {
   const describePad = (info: DatasetInfo) => {
     const fashion = info.id === 'fashion';
     pad.setAttribute('aria-label', fashion ? 'Drawing pad: draw a piece of clothing with the mouse, a pen or a finger' : 'Drawing pad: draw a digit with the mouse, a pen or a finger');
-    empty.textContent = fashion ? 'Draw a piece of clothing here' : 'Draw a digit here';
-    guide.hidden = fashion;
+    invite.textContent = fashion ? 'Draw a piece of clothing here' : 'Draw a digit here';
+    // MNIST's digits fill the middle 20 × 20 of their 28 × 28 pixels, clothes all of them.
+    empty.querySelector('svg')?.remove();
+    const { w, h: rows, c } = info.image!.shape;
+    if (c === 1) empty.prepend(dotRaster(w, rows, fashion ? 0 : (w - 20) / 2));
+    empty.classList.toggle('is-long', fashion);
     padHint.textContent = fashion ? 'Draw a solid shape, as in the photos: it is scaled to fill 28×28.' : 'Classified live as you draw.';
     mini.title = fashion ? 'What the network sees: your drawing scaled to fill 28×28' : 'What the network sees: your drawing scaled to 28×28 and centred';
-    addMsg.textContent = fashion
-      ? 'Label this drawing and it joins the training set.'
-      : 'Teach the network your handwriting: label this drawing and it joins the training set.';
-    const photoHint = photoDrop.querySelector('.hint')!;
+    addMsg.textContent = ADD_HINT;
     photoHint.textContent = info.image?.shape.c === 3
       ? 'It is cropped to its centre square and averaged down to 32×32 pixels.'
       : 'As with the Fashion-MNIST photos, it is cropped to the item, scaled to fill 28×28 and made grey, with the backdrop at zero.';
@@ -709,8 +758,7 @@ export function mountDrawpad(): Drawpad {
     buildAddPick();
     // Inputs of the previous dataset have the wrong size: start afresh.
     ctx.clearRect(0, 0, SIZE, SIZE);
-    hasInk = false;
-    empty.hidden = false;
+    inked(false);
     drawState.x = null;
     adj = { ...NO_ADJUSTMENT };
     syncNudges();

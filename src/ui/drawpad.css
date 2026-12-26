@@ -1,23 +1,370 @@
-/* Section 03 for image datasets (src/ui/drawpad.ts): draw mode, photo mode, named predictions. */
+/* Draw, and Try a photo (src/ui/drawpad.ts): where the reader puts something in, and what the
+   network makes of it, the largest thing on the sheet. */
 
-.dp-draw {
+.draw {
   display: grid;
-  gap: 16px;
+  gap: 18px;
+  align-content: start;
 }
 
+/* The answer takes its sizes from its own width: it stands under the pad, or beside it. */
+.draw-out {
+  container-type: inline-size;
+  display: grid;
+  gap: 20px;
+  align-content: start;
+}
+
+@container (min-width: 560px) {
+  .draw {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: var(--gap);
+  }
+  .dp-modes {
+    grid-column: 1 / -1;
+  }
+}
+
+/* Draw or Photo, as wide as what it switches. */
 .dp-modes .seg {
-  display: inline-flex;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
 }
 
-/* ── Photo mode ── */
-
+.dp-draw,
 .dp-photo {
   display: grid;
-  gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  align-content: start;
 }
 
-/* File inputs behind the drop zones (here and in 07): invisible, but still reachable with Tab;
-   the drop zone shows the focus. */
+/* ── The pad ──────────────────────────────────────────── */
+
+.pad-wrap {
+  position: relative;
+  aspect-ratio: 1;
+}
+
+.pad {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: crosshair;
+  touch-action: none;
+}
+
+/* Nothing drawn yet: the network's input, a dot for every pixel. */
+.pad-empty {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  transition:
+    opacity 160ms,
+    visibility 160ms;
+}
+
+.has-ink .pad-empty {
+  opacity: 0;
+  visibility: hidden;
+}
+
+.pad-empty svg {
+  position: absolute;
+  inset: 0;
+  stroke: var(--accent);
+  stroke-width: 0.2;
+  stroke-linecap: round;
+}
+
+.pad-empty .is-inside {
+  stroke-width: 0.28;
+}
+
+/* The words take the place of whole dots, 20 across and 4 down, so none is cut. */
+.pad-empty span {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: calc(100% * 20 / 28);
+  height: calc(100% * 4 / 28);
+  background: var(--surface);
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+  text-align: center;
+  text-wrap: balance;
+}
+
+.pad-empty.is-long span {
+  height: calc(100% * 6 / 28);
+}
+
+.pad-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.pad-tools .hint {
+  flex: 1 1 0;
+}
+
+/* ── The answer ───────────────────────────────────────── */
+
+@property --dot-radius {
+  syntax: '<number>';
+  inherits: false;
+  initial-value: 0.2;
+}
+
+.prediction {
+  --digit: clamp(150px, 44cqi, 196px);
+  display: grid;
+  grid-template-columns: calc(0.8 * var(--digit)) minmax(0, 1fr);
+  gap: 0 20px;
+}
+
+.pred-big {
+  display: grid;
+  align-content: space-between;
+  gap: 14px;
+}
+
+/* Printed as a screen of dots, as dense as the network is sure (drawpad.ts sets their radius):
+   two rasters, the second in the gaps of the first. */
+.pred-digit {
+  --tile: 7px;
+  --r: calc(var(--dot-radius) * var(--tile));
+  --screen: radial-gradient(circle, var(--ink) var(--r), transparent calc(var(--r) + 0.5px));
+  background:
+    var(--screen) 0 0 / var(--tile) var(--tile),
+    var(--screen) calc(var(--tile) / 2) calc(var(--tile) / 2) / var(--tile) var(--tile);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  font-size: var(--digit);
+  font-weight: 800;
+  font-stretch: 112%;
+  line-height: 0.76;
+  letter-spacing: -0.06em;
+  font-variant-numeric: tabular-nums;
+  transition: --dot-radius 160ms;
+}
+
+.pred-conf {
+  min-height: 42px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+}
+
+.pred-conf b {
+  display: block;
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.05;
+  letter-spacing: -0.03em;
+}
+
+.pred-seen {
+  display: flex;
+  align-items: end;
+  gap: 8px;
+}
+
+.pred-tile {
+  flex: none;
+  width: 56px;
+  height: 56px;
+}
+
+.pred-mini {
+  display: block;
+  image-rendering: pixelated;
+}
+
+.pred-seen.is-empty .pred-mini {
+  visibility: hidden;
+}
+
+.pred-seen .label {
+  line-height: 1.2;
+}
+
+/* Ten rows, together as high as the answer beside them. */
+.bars {
+  display: grid;
+  grid-auto-rows: minmax(14px, 1fr);
+  gap: 5px;
+}
+
+.bar-row {
+  display: grid;
+  grid-template-columns: 1ch minmax(0, 1fr) 50px;
+  gap: 8px;
+  align-items: center;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.bar-row.is-top {
+  font-weight: 800;
+}
+
+.bar-track {
+  height: 100%;
+}
+
+.bar-track:not(.unknown) {
+  background: color-mix(in srgb, var(--ink) 16%, transparent);
+}
+
+.bar-fill {
+  display: block;
+  height: 100%;
+  background: var(--ink);
+  transition: width 120ms linear;
+}
+
+.bar-pct {
+  text-align: right;
+}
+
+/* Classes with names (Fashion-MNIST, CIFAR-10): the word on a line of its own, as large as the
+   longest name allows, and the bars under it, the most likely first. */
+.prediction.is-named {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+}
+
+.is-named .pred-big {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 6px 14px;
+}
+
+.pred-digit.is-word {
+  --tile: 4px;
+  grid-column: 1 / -1;
+  /* "automobile" is 5.7 times as wide as its type is high. */
+  font-size: clamp(40px, 17.2cqi, 76px);
+  line-height: 1.1;
+  letter-spacing: -0.055em;
+  white-space: nowrap;
+}
+
+.is-named .pred-conf {
+  min-height: 25px;
+}
+
+.is-named .pred-conf b {
+  display: inline;
+}
+
+/* The tile ends with the bars, at the right edge. */
+.is-named .pred-seen {
+  flex-direction: row-reverse;
+}
+
+.bars.is-named .bar-row {
+  grid-template-columns: 76px minmax(0, 1fr) 50px;
+}
+
+.bar-name {
+  white-space: nowrap;
+}
+
+/* ── Teach it ─────────────────────────────────────────── */
+
+.add-train {
+  display: grid;
+  gap: 8px;
+}
+
+/* The ten digits stay in one row, however narrow the section. */
+.add-train .chips {
+  display: grid;
+  grid-template-columns: repeat(10, minmax(0, 1fr));
+}
+
+.add-train .chip {
+  min-width: 0;
+}
+
+.dp-add-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px;
+}
+
+/* The line above says it already; screen readers still hear it. */
+.dp-add-row .label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.dp-add-row .btn {
+  height: var(--control);
+}
+
+/* ── A field to drop pictures on (here and under Data) ── */
+
+/* Paper with an empty raster, like the pad: something goes in here. The dots are never cut, as the
+   raster stretches to a whole number of them. */
+.drop {
+  --dot: 1.4px;
+  position: relative;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: radial-gradient(circle, var(--accent) var(--dot), transparent calc(var(--dot) + 0.5px)) 0 0 / 12px 12px round var(--surface);
+  text-align: center;
+  cursor: pointer;
+}
+
+.drop:hover {
+  --dot: 2.2px;
+}
+
+.drop.is-over {
+  --dot: 4px;
+}
+
+.drop-words {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: 10px 14px;
+  background: var(--surface);
+}
+
+.drop b {
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.05;
+  letter-spacing: -0.03em;
+  text-wrap: balance;
+}
+
+.drop .hint {
+  max-width: 44ch;
+  text-wrap: balance;
+}
+
+/* The file inputs behind these fields: invisible, but still reached with Tab; the field shows the
+   focus. */
 .dp-file {
   position: absolute;
   width: 1px;
@@ -28,145 +375,95 @@
 }
 
 .drop:has(+ .dp-file:focus-visible) {
-  outline: 3px solid var(--accent);
+  outline: 3px solid var(--ink);
   outline-offset: 2px;
 }
 
-.dp-photo-drop {
-  min-height: 0;
-  padding: 12px 14px;
-  gap: 4px;
-  font-size: 13px;
-}
-
-.dp-photo-drop b {
-  font-size: 15px;
-}
+/* ── A photo ──────────────────────────────────────────── */
 
 .dp-photo-tools {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 4px;
 }
 
-/* 150 px each, or what the column has: both pictures shrink with it and stay square. */
+.dp-photo-tools .btn {
+  flex: 1 1 auto;
+  padding-inline: 8px;
+}
+
+/* The photo and what is left of it, side by side; both shrink with the column and stay square. */
 .dp-figs {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 4px 8px;
 }
 
 .dp-figs figure {
-  flex: 0 1 150px;
-  margin: 0;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 4px;
   min-width: 0;
+  margin: 0;
 }
 
 .dp-figs figcaption {
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 600;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--muted);
 }
 
 .dp-orig,
 .dp-input {
   display: block;
-  max-width: 100%;
+  width: 100% !important;
   height: auto !important;
-  border: 1px solid var(--hair);
-  background: var(--surface);
 }
 
 .dp-input {
   image-rendering: pixelated;
-  border-color: var(--ink);
 }
 
 .dp-arrow {
-  align-self: center;
-  font: 600 18px var(--mono);
-  color: var(--muted);
-}
-
-.dp-photo-caption {
-  margin: 0;
-  font: 500 12px var(--mono);
-  color: var(--muted);
+  /* In the middle of the pictures, not of pictures and captions. */
+  margin-bottom: 23px;
+  font-size: 18px;
+  font-weight: 600;
 }
 
 .dp-nudges {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px 22px;
-}
-
-.dp-nudges .ds-range {
-  width: 100px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 20px;
 }
 
 .dp-field {
   display: grid;
-  gap: 3px;
-}
-
-.dp-control {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 8px;
 }
 
 .dp-value {
-  min-width: 5ch;
-  font: 500 13px var(--mono);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.35;
   font-variant-numeric: tabular-nums;
 }
 
-/* ── Named classes (Fashion-MNIST, CIFAR-10): the word on top, bars below, most likely first ── */
-
-.prediction.is-named {
-  grid-template-columns: minmax(0, 1fr);
-  gap: 12px;
+.dp-field .range {
+  grid-column: 1 / -1;
+  width: 100%;
 }
 
-.pred-digit.is-word {
-  font-size: 34px;
-  line-height: 1;
-  letter-spacing: -0.02em;
-  font-weight: 850;
-  overflow-wrap: anywhere;
-}
+/* ── The answers are guesses (src/ui/quickstart.ts) ───── */
 
-.bars.is-named .bar-row {
-  grid-template-columns: 11ch minmax(0, 1fr) 48px;
-}
-
-.bar-name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.dp-add-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: end;
-  gap: 8px 12px;
-}
-
-.dp-add-row .field {
-  min-width: 150px;
-}
-
-/* The network's answers are guesses (src/ui/quickstart.ts). */
 .guess {
   display: grid;
-  gap: 8px;
+  gap: 12px;
+  padding: 16px;
+  background: var(--bg);
+  font-size: 15px;
+  line-height: 1.35;
 }
 
 .guess p {
@@ -176,5 +473,12 @@
 .guess-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 4px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pad-empty,
+  .pred-digit {
+    transition: none;
+  }
 }

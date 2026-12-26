@@ -31,7 +31,9 @@ import { sliceMs } from './boundary2d';
 import { layerName } from './builder';
 import { clear, h, int, selectField } from './dom';
 import { fitCanvas } from './draw';
-import { onThemeChange, palette } from './theme';
+import { keepFocus } from './focus';
+import { drawUnknown } from './qq';
+import { onThemeChange, palette, SANS } from './theme';
 
 /**
  * One weight at a time: the loss for every value it could take, the slope backpropagation reports
@@ -39,8 +41,6 @@ import { onThemeChange, palette } from './theme';
  * page's own network, so moving it here changes every other section.
  */
 
-const SANS = 'Archivo, "Helvetica Neue", Arial, sans-serif';
-const MONO = '"IBM Plex Mono", ui-monospace, monospace';
 
 /** Examples the loss is measured on: all of a small point set, a few images (each costs far more). */
 const POINTS = 400;
@@ -58,7 +58,7 @@ const CHECKED = 300;
 const SAMPLED = 40;
 /** Steps "Walk down" takes at most. */
 const WALK_STEPS = 12;
-const PAD = { l: 44, r: 14, t: 22, b: 40 };
+const PAD = { l: 44, r: 14, t: 26, b: 44 };
 
 export interface Valley {
   /** Turns to the weight that matters most in the network now on the page, and measures its curve. */
@@ -74,8 +74,6 @@ export interface Valley {
   value(): number;
   /** Compares every slope of a small network (a sample of a large one) with a measured one. */
   check(): Promise<{ checked: number; places: number }>;
-  /** Draws the curve up to this high, and no higher than wide. Null: the usual flat plot. */
-  setTall(px: number | null): void;
   /** The loss at the weight's present value (NaN until measured). */
   loss(): number;
   /** What came of the last move, in words. */
@@ -87,7 +85,7 @@ const PACES: Pace[] = ['crawl', 'walk', 'leap'];
 
 export function mountValley(root: HTMLElement): Valley {
   // ── Page elements ──
-  const lead = h('p', { class: 'hint' });
+  const lead = h('p', { class: 'valley-lead' });
   const name = h('span', { class: 'valley-name', id: 'valley-name' }, '…');
   const layerWrap = h('span');
   const another = h('button', { type: 'button', class: 'btn btn-sm', id: 'valley-another', title: 'Look at another weight of this layer' }, 'Another weight');
@@ -98,14 +96,14 @@ export function mountValley(root: HTMLElement): Valley {
     tabindex: '0',
     'aria-label': 'Value of this weight. The plot shows the loss for every value',
   }) as HTMLCanvasElement;
-  const box = h('div', { class: 'canvas-box' }, canvas);
-  const kpi = (label: string, title: string, accent = false) => {
+  const box = h('div', { class: 'valley-plot-box' }, canvas);
+  const kpi = (label: string, title: string) => {
     const b = h('b', null, '—');
-    return { el: h('div', { class: `kpi${accent ? ' is-accent' : ''}`, title }, h('span', { class: 'label' }, label), b), b };
+    return { el: h('div', { class: 'kpi', title }, h('span', { class: 'label' }, label), b), b };
   };
   const kWeight = kpi('Weight', 'The present value of this weight');
   const kLoss = kpi('Loss', 'Mean cross-entropy loss of the whole network on these examples');
-  const kSlope = kpi('Slope, backprop', '∂L/∂w, how fast the loss changes with this weight, computed by backpropagation', true);
+  const kSlope = kpi('Slope, backprop', '∂L/∂w, how fast the loss changes with this weight, computed by backpropagation');
   const kCheck = kpi('Slope, measured', `The same slope without backpropagation: the weight nudged by ±${NUDGE}, the loss measured both times`);
   const rates = h('div', { class: 'seg valley-rates', role: 'group', 'aria-labelledby': 'valley-rate-label' });
   const step = h('button', { type: 'button', class: 'btn btn-solid', id: 'valley-step' }, 'Take a step');
@@ -115,13 +113,13 @@ export function mountValley(root: HTMLElement): Valley {
   const work = h('p', { class: 'valley-work', id: 'valley-work' });
   const say = h('p', { class: 'valley-say', id: 'valley-say', role: 'status' });
   const scatter = h('canvas', { class: 'valley-scatter', role: 'img' }) as HTMLCanvasElement;
-  const scatterBox = h('div', { class: 'canvas-box' }, scatter);
+  const scatterBox = h('div', { class: 'valley-scatter-box' }, scatter);
   const verdict = h('p', { id: 'valley-verdict' });
-  const cornerNote = h('p', { class: 'hint', hidden: true }, 'ReLU and max-pooling put corners in the loss. A nudge that crosses one makes the two differ a little.');
+  const cornerNote = h('p', { hidden: true }, 'ReLU and max-pooling put corners in the loss. A nudge that crosses one makes the two differ a little.');
   const checkBtn = h('button', { type: 'button', class: 'btn btn-sm', id: 'valley-check' }, 'Check the slopes');
   root.classList.add('valley');
   root.append(
-    h('div', { class: 'valley-head' }, h('h3', null, 'One weight at a time'), lead),
+    h('div', { class: 'valley-head' }, h('h3', { class: 'part-title' }, 'One weight at a time'), lead),
     h(
       'div',
       { class: 'valley-grid' },
@@ -138,8 +136,8 @@ export function mountValley(root: HTMLElement): Valley {
       h(
         'div',
         { class: 'valley-check' },
-        h('h4', null, 'Is backpropagation right?'),
-        h('p', { class: 'hint' }, 'It can be checked: nudge a weight, run every example again and see how far the loss moved. Each dot is one weight; on the line, both ways agree.'),
+        h('h4', { class: 'panel-title' }, 'Is backpropagation right?'),
+        h('p', null, 'It can be checked: nudge a weight, run every example again and see how far the loss moved. Each dot is one weight; on the line, both ways agree.'),
         scatterBox,
         verdict,
         cornerNote,
@@ -360,19 +358,20 @@ export function mountValley(root: HTMLElement): Valley {
   }
 
   // ── Drawing ──
-  /** A height for the plot instead of the usual flat one. */
-  let tall: number | null = null;
   let plot = { x: 0, y: 0, w: 1, h: 1, low: 0, top: 1 };
   const X = (w: number) => plot.x + ((w + range) / (2 * range)) * plot.w;
   const Y = (l: number) => plot.y + (1 - (l - plot.low) / (plot.top - plot.low)) * plot.h;
 
+  /** Drawn once before it is in view, so that the section is never empty. */
+  let drawn = false;
   const draw = () => {
-    if (!visible) return;
+    if (!visible && drawn) return;
+    drawn = true;
     const p = palette();
     const W = Math.max(260, box.clientWidth);
-    const H = Math.round(tall ? Math.max(220, Math.min(tall, W)) : Math.max(220, Math.min(340, W * 0.52)));
+    const H = Math.max(200, box.clientHeight);
     const ctx = fitCanvas(canvas, W, H);
-    ctx.clearRect(0, 0, W, H);
+    if (!measured || !ref || !batch) return drawUnknown(ctx, { x: 0, y: 0, w: W, h: H });
     const guess = Math.log(store.classes);
     let most = 0;
     let least = Infinity;
@@ -392,8 +391,8 @@ export function mountValley(root: HTMLElement): Valley {
     }
     plot = { x: PAD.l, y: PAD.t, w: W - PAD.l - PAD.r, h: H - PAD.t - PAD.b, low, top };
     const showGuess = guess > low && guess < top;
-    // Grid and axes, as in the charts of section 05.
-    ctx.font = `400 11px ${MONO}`;
+    // Grid and axes, as in the charts of Training.
+    ctx.font = `400 11px ${SANS}`;
     ctx.fillStyle = p.muted;
     ctx.strokeStyle = p.hair;
     ctx.lineWidth = 1;
@@ -421,10 +420,10 @@ export function mountValley(root: HTMLElement): Valley {
     ctx.moveTo(plot.x, plot.y + plot.h);
     ctx.lineTo(plot.x + plot.w, plot.y + plot.h);
     ctx.stroke();
-    ctx.font = `500 11.5px ${SANS}`;
+    ctx.font = `500 13px ${SANS}`;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'alphabetic';
-    ctx.fillText('Loss', 2, 12);
+    ctx.fillText('Loss', 0, 13);
     ctx.textAlign = 'right';
     ctx.fillText('Value of this weight', plot.x + plot.w, H - 5);
     // What guessing costs: ln(classes).
@@ -439,7 +438,6 @@ export function mountValley(root: HTMLElement): Valley {
       ctx.stroke();
       ctx.setLineDash([]);
     }
-    if (!measured || !ref || !batch) return;
 
     ctx.save();
     ctx.beginPath();
@@ -448,7 +446,7 @@ export function mountValley(root: HTMLElement): Valley {
     // Grey while it is the curve of weights the network no longer has.
     const old = stale && !small();
     ctx.strokeStyle = old ? p.hair : p.ink;
-    ctx.lineWidth = 2.4;
+    ctx.lineWidth = 3;
     ctx.lineJoin = 'round';
     ctx.beginPath();
     for (let k = 0; k < measured; k++) (k ? ctx.lineTo : ctx.moveTo).call(ctx, X(values[k]), Y(losses[k]));
@@ -486,7 +484,7 @@ export function mountValley(root: HTMLElement): Valley {
         const perPx = (here.slope * ((2 * range) / plot.w) * plot.h) / (plot.top - plot.low);
         const f = 1 / Math.sqrt(1 + perPx * perPx);
         ctx.strokeStyle = p.accent;
-        ctx.lineWidth = 3;
+        ctx.lineWidth = 4;
         ctx.beginPath();
         ctx.moveTo(X(w) - dx * f, Y(l) + dx * f * perPx);
         ctx.lineTo(X(w) + dx * f, Y(l) - dx * f * perPx);
@@ -496,14 +494,14 @@ export function mountValley(root: HTMLElement): Valley {
       ctx.strokeStyle = p.surface;
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.arc(X(w), Y(l), 7.5, 0, 2 * Math.PI);
+      ctx.arc(X(w), Y(l), 8.5, 0, 2 * Math.PI);
       ctx.fill();
       ctx.stroke();
     }
     ctx.restore();
     if (!showGuess) return;
     // The label of the dashed line, on the side away from the dot, on a bit of background.
-    ctx.font = `400 11px ${MONO}`;
+    ctx.font = `400 13px ${SANS}`;
     const text = `guessing ${fixed(guess, 2)}`;
     const tw = ctx.measureText(text).width;
     const left = X(w) > plot.x + plot.w / 2;
@@ -511,49 +509,48 @@ export function mountValley(root: HTMLElement): Valley {
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = p.bg;
-    ctx.fillRect(tx - 3, gy - 8, tw + 6, 15);
+    ctx.fillRect(tx - 3, gy - 10, tw + 6, 19);
     ctx.fillStyle = p.muted;
     ctx.fillText(text, tx, gy);
   };
 
   const drawScatter = () => {
     const p = palette();
-    const S = Math.min(260, Math.max(180, scatterBox.clientWidth));
-    const ctx = fitCanvas(scatter, S, S);
-    ctx.clearRect(0, 0, S, S);
-    const m = 12;
+    const W = Math.max(180, scatterBox.clientWidth);
+    const H = Math.max(180, scatterBox.clientHeight);
+    const ctx = fitCanvas(scatter, W, H);
+    if (!checks.length) return drawUnknown(ctx, { x: 0, y: 0, w: W, h: H });
+    // Both axes have the same range, so the slopes that agree lie on the diagonal of any box.
     const lim = checks.reduce((v, c) => Math.max(v, Math.abs(c.backprop), Math.abs(c.measured)), 1e-6) * 1.12;
-    const at = (v: number) => m + ((v + lim) / (2 * lim)) * (S - 2 * m);
-    ctx.strokeStyle = p.hair;
-    ctx.lineWidth = 1;
-    ctx.strokeRect(m + 0.5, m + 0.5, S - 2 * m - 1, S - 2 * m - 1);
-    ctx.beginPath();
-    ctx.moveTo(at(0), m);
-    ctx.lineTo(at(0), S - m);
-    ctx.moveTo(m, S - at(0));
-    ctx.lineTo(S - m, S - at(0));
-    ctx.stroke();
+    const sx = (v: number) => ((v + lim) / (2 * lim)) * W;
+    const sy = (v: number) => H - ((v + lim) / (2 * lim)) * H;
+    ctx.fillStyle = p.hair;
+    ctx.fillRect(Math.round(W / 2), 0, 1, H);
+    ctx.fillRect(0, Math.round(H / 2), W, 1);
     ctx.strokeStyle = p.ink;
+    ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(m, S - m);
-    ctx.lineTo(S - m, m);
+    ctx.moveTo(0, H);
+    ctx.lineTo(W, 0);
     ctx.stroke();
     ctx.fillStyle = p.accent;
     ctx.strokeStyle = p.surface;
+    ctx.lineWidth = 1;
     for (const c of checks) {
       ctx.beginPath();
-      ctx.arc(at(c.measured), S - at(c.backprop), 4, 0, 2 * Math.PI);
+      ctx.arc(sx(c.measured), sy(c.backprop), 5, 0, 2 * Math.PI);
       ctx.fill();
       ctx.stroke();
     }
+    // Each axis is named at its upper end.
     ctx.fillStyle = p.muted;
-    ctx.font = `500 11px ${SANS}`;
+    ctx.font = `500 13px ${SANS}`;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
-    ctx.fillText('Backpropagation', m + 5, m + 5);
+    ctx.fillText('Backpropagation ↑', 0, 2);
     ctx.textAlign = 'right';
     ctx.textBaseline = 'alphabetic';
-    ctx.fillText('Measured', S - m - 5, S - m - 6);
+    ctx.fillText('Measured →', W, H / 2 - 8);
   };
 
   // ── Words ──
@@ -575,13 +572,13 @@ export function mountValley(root: HTMLElement): Valley {
     verdict.replaceChildren(
       h('b', null, checks.length === total ? `All ${int(total)} slopes` : `${int(checks.length)} of ${int(total)} slopes, picked at random,`),
       ` agree to ${places} decimal places. Largest difference: `,
-      h('span', { class: 'mono' }, worst < 1e-4 ? sig(worst, 1).replace(/^(.+)e−(\d+)$/, (_, a: string, e: string) => `${'0.'.padEnd(Number(e) + 1, '0')}${a}`) : fixed(worst, 4)),
+      h('span', { class: 'num' }, worst < 1e-4 ? sig(worst, 1).replace(/^(.+)e−(\d+)$/, (_, a: string, e: string) => `${'0.'.padEnd(Number(e) + 1, '0')}${a}`) : fixed(worst, 4)),
       '.',
     );
     scatter.setAttribute('aria-label', `${checks.length} slopes, backpropagation against measurement: all within ${worst.toExponential(0)} of the diagonal`);
   };
 
-  const renderRates = () => {
+  const renderRates = () => keepFocus(rates, () => {
     clear(rates);
     const words = ['A tenth of the walking pace: it crawls', 'Reaches the floor in a few steps', 'Ten times the walking pace: it leaps past the floor'];
     rate.forEach((r, i) => {
@@ -593,15 +590,17 @@ export function mountValley(root: HTMLElement): Valley {
       });
       rates.append(b);
     });
-  };
+  });
 
   const renderLayers = () => {
     const opts = store.net.blocks.map((_, i) => ({ value: i, label: layerName(i === store.net.blocks.length - 1 ? null : store.spec[i], i) }));
-    layerWrap.replaceChildren(
-      selectField('valley-layer', 'Weight in', opts, layer, (v) => {
-        layer = v;
-        refresh('heaviest');
-      }),
+    keepFocus(layerWrap, () =>
+      layerWrap.replaceChildren(
+        selectField('valley-layer', 'Weight in', opts, layer, (v) => {
+          layer = v;
+          refresh('heaviest');
+        }),
+      ),
     );
   };
 
@@ -867,13 +866,14 @@ export function mountValley(root: HTMLElement): Valley {
     },
     { rootMargin: '120px' },
   ).observe(root);
-  let width = 0;
-  new ResizeObserver(() => {
-    if (box.clientWidth === width) return;
-    width = box.clientWidth;
+  // The boxes, not the canvases, set the size: these lie loose in them, so drawing never resizes a box.
+  const boxes = new ResizeObserver(() => {
+    drawn = false;
     draw();
     drawScatter();
-  }).observe(box);
+  });
+  boxes.observe(box);
+  boxes.observe(scatterBox);
   onThemeChange(() => {
     draw();
     drawScatter();
@@ -898,10 +898,6 @@ export function mountValley(root: HTMLElement): Valley {
     check: async () => {
       if (visible && batch) await run('curve', checking());
       return { checked: checks.length, places: agreement() };
-    },
-    setTall: (px) => {
-      tall = px;
-      draw();
     },
     loss: () => here.loss,
     report: () => say.textContent ?? '',

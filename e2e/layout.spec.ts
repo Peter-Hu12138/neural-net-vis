@@ -91,7 +91,7 @@ for (const [width, height] of [[390, 844], [768, 1024], [1024, 768], [1265, 720]
     await page.goto('/');
     await expect(page.locator('#fact-data')).toContainText('train');
     await expect(page.locator('#guess')).toBeVisible();
-    await expect(page.locator('.wordmark-net')).toHaveAttribute('data-state', 'done', { timeout: 60_000 });
+    await expect.poll(async () => Number(await page.locator('#poster-raster').getAttribute('data-seen')), { timeout: 60_000 }).toBeGreaterThan(1000);
     const shifts = await page.evaluate(() => (window as unknown as { shifts: { by: number; what: string }[] }).shifts);
     // The sum over the whole start; 0.1 for any five seconds counts as good (web.dev/articles/cls).
     expect(shifts.reduce((a, s) => a + s.by, 0), JSON.stringify(shifts)).toBeLessThan(0.05);

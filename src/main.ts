@@ -1,4 +1,5 @@
 import './fonts.css';
+import './tokens.css';
 import './styles.css';
 import * as actions from './actions';
 import { client, loading, setDataset } from './actions';
@@ -15,10 +16,10 @@ import { mountDatasetPicker } from './ui/datasetPicker';
 import { $, int } from './ui/dom';
 import { mountDrawpad } from './ui/drawpad';
 import { mountInspector } from './ui/inspector';
-import { mountLogo } from './ui/logo';
 import { mountModelPanel } from './ui/modelPanel';
 import { mountNetworkView } from './ui/networkView';
-import { drawDigits, loadTrained, mountStart } from './ui/quickstart';
+import { mountPoster } from './ui/poster';
+import { drawDigits, goTo, loadTrained, mountStart } from './ui/quickstart';
 import { analysis } from './analysis/client';
 import { DEFAULT_N, embedCount } from './analysis/embed';
 import { mountAttribution } from './ui/attributionView';
@@ -34,8 +35,8 @@ const build = async <T>(mount: () => T): Promise<T> => {
   await breathe();
   return made;
 };
-// Until all of them are there, the page shows its masthead only (styles.css), so that nothing jumps.
-await build(mountLogo);
+// The poster comes first. Until all sections are there, the lab stays blank (styles.css), so that nothing jumps.
+await build(mountPoster);
 await build(mountControls);
 await build(mountDatasetPicker);
 const models = await build(mountModelPanel);
@@ -118,7 +119,7 @@ setDataset('mnist').catch((err: unknown) => {
 });
 
 mountStart(models);
-followAddress({ pad, valley, digits: () => loadTrained('mnist'), remember: () => models.remember() }, () => void drawDigits(true));
+followAddress({ pad, valley, digits: () => loadTrained('mnist'), remember: () => models.remember() }, () => void drawDigits(true), () => goTo('lab', true));
 
 // Exposed for the browser tests and for poking around in the console.
 (window as unknown as { raster: unknown }).raster = { store, client, analysis, actions };

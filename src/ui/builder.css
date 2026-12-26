@@ -1,84 +1,248 @@
-/* ── 01 Architecture: builder additions ───────────────────
-   Freeze toggles, frozen layers, the keep-weights switch and size warnings. */
+/* Architecture, the Layers tab: a stack of flat cards from the input to the output, what can be
+   added, and how many numbers there are to learn. */
 
-.layer-foot {
+.presets {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px 10px;
+  gap: 4px;
+  margin-bottom: 4px;
+}
+
+.presets .btn {
+  flex: 1 1 auto;
+  padding: 0 5px;
+}
+
+/* ── Layers ───────────────────────────────────────────── */
+
+.layers {
+  container-type: inline-size;
+  display: grid;
+  gap: 4px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.layer {
+  --index: 30px;
+  display: grid;
+  gap: 10px;
   min-width: 0;
+  padding: 12px 12px 14px 16px;
+  background: var(--surface);
 }
 
-.builder-input {
-  overflow-wrap: anywhere;
+.layer.is-selected {
+  box-shadow: inset 6px 0 0 var(--accent);
 }
 
-/* A frozen layer is hatched and muted: its weights will not move while the rest trains. */
+.layer-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: calc(var(--control) - 4px);
+}
+
+.layer-idx {
+  position: relative;
+  top: 2px;
+  flex: none;
+  width: calc(var(--index) - 4px);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.layer-title {
+  margin-right: auto;
+  font-size: 20px;
+  font-weight: 800;
+  line-height: 24px;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+}
+
+.layer-title[role='button'] {
+  cursor: pointer;
+}
+
+.layer-title[role='button']:hover {
+  color: var(--accent);
+}
+
+.layer-shape {
+  margin: -11px 0 0 var(--index);
+  font-size: 13px;
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+
+.layer-shape b {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.layer-head .layer-shape {
+  margin: 0;
+  text-align: right;
+}
+
+/* Two fields abreast in a narrow column, all of a layer's fields in one row in a wider one. A
+   dense layer's two take the places of two each, so the edges run through the stack. */
+.layer-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 6px;
+}
+
+@container (min-width: 330px) {
+  .layer-fields {
+    grid-template-columns: 60fr 64fr 120fr 72fr;
+  }
+  .layer-fields.is-dense > * {
+    grid-column: span 2;
+  }
+}
+
+.layer-fields .select select {
+  padding: 0 22px 0 10px;
+}
+
+.layer-fields .select::after {
+  right: 10px;
+}
+
+.layer-fields .check {
+  height: var(--control);
+  padding: 0 10px;
+  background: var(--fill);
+}
+
+.layer-fields .check:hover {
+  background: color-mix(in srgb, var(--ink) 12%, var(--fill));
+}
+
+.layer-error {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--accent);
+}
+
+/* Frozen: hatched, as in the drawing of the network. */
 .layer.is-frozen {
-  background-image: repeating-linear-gradient(-45deg, transparent 0 6px, var(--hair) 6px 7.5px);
-}
-
-.layer.is-frozen .layer-title,
-.layer.is-frozen .layer-fields {
-  color: var(--ink-2);
+  background-image: repeating-linear-gradient(-45deg, transparent 0 6px, var(--fill) 6px 7.5px);
 }
 
 .freeze {
+  width: 88px;
   gap: 6px;
-  min-width: 86px;
-  background: var(--bg);
 }
 
 .freeze svg {
+  flex: none;
   width: 13px;
   height: 13px;
-  flex: none;
+}
+
+.layer-head .btn-icon {
+  font-size: 22px;
+  font-weight: 500;
 }
 
 .freeze[aria-pressed='true'] {
   background: var(--ink);
-  color: var(--bg);
+  color: var(--on-ink);
 }
 
-.freeze[aria-pressed='true']:hover:not(:disabled) {
-  background: var(--ink-2);
-  border-color: var(--ink-2);
+/* ── What a point's network gets to see (src/ui/features.ts) ── */
+
+.feat-field {
+  display: grid;
+  gap: 8px;
 }
 
-.builder-actions .builder-why {
-  flex-basis: 100%;
-  font-size: 12.5px;
-}
-
-.builder-total {
-  display: inline-flex;
-  align-items: baseline;
+.feats {
+  display: flex;
+  flex-wrap: wrap;
   gap: 4px;
-  min-width: 0;
 }
 
-.builder-frozen {
-  font: 400 12px var(--mono);
-  color: var(--muted);
+.feats-break {
+  flex-basis: 100%;
+}
+
+.feat {
+  flex: 1 1 0;
+  min-width: max-content;
+  white-space: nowrap;
+}
+
+.feat[aria-disabled='true'] {
+  cursor: not-allowed;
+}
+
+/* ── Under the stack ──────────────────────────────────── */
+
+.builder-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.builder-why {
+  grid-column: 1 / -1;
+  margin-top: 4px;
 }
 
 .builder-warn {
-  margin: 12px 0 0;
+  margin: 4px 0 0;
+}
+
+/* The sum stands at the foot of the column. */
+.sec-arch {
+  display: flex;
+  flex-direction: column;
+}
+
+#builder {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.builder-foot {
+  margin-top: auto;
+  padding-top: 28px;
+}
+
+.builder-total {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 12px;
+  margin-top: 4px;
+}
+
+.builder-foot b {
+  margin-left: -0.04em;
+  font-size: 48px;
+  font-weight: 800;
+  line-height: 0.92;
+  letter-spacing: -0.045em;
+}
+
+.builder-frozen {
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 
 .builder-keep {
   display: grid;
-  gap: 4px;
-  margin-top: 16px;
-  padding-top: 12px;
-  border-top: 1px solid var(--hair);
-}
-
-.builder-keep .hint {
-  font-size: 12.5px;
-}
-
-.builder-note {
-  margin-top: 10px;
+  gap: 6px;
+  margin-top: 18px;
 }

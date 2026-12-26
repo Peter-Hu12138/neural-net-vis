@@ -8,17 +8,16 @@ import { argmax, type Network } from '../nn/network';
 import { size } from '../nn/types';
 import { CUSTOM_REPEAT } from '../train/protocol';
 import { store, type CustomEntry, type Probe } from '../store';
-import { mathLabel } from './datasetPicker';
-import { $, clear, digitChips, h, int, selectField } from './dom';
+import { $, clear, digitChips, h, int, mathLabel, selectField } from './dom';
 import { fitCanvas, paintSample, sampleCanvas } from './draw';
 import { imageInput, privateNetwork, readImageFile } from './drawpad';
-import { Cost, Evaluator, GridJob, sliceMs } from './boundary2d';
+import { Cost, Evaluator, GridJob, probeCross, sliceMs } from './boundary2d';
 import { drawMarks, markSvg } from './marks';
-import { classColor, onThemeChange, palette } from './theme';
+import { classColor, onThemeChange, palette, SANS } from './theme';
 import { hideTip, showTip } from './tip';
 
 /**
- * Section 07, Data. Image datasets: a grid of test images (click one to make it the input),
+ * Data. Image datasets: a grid of test images (click one to make it the input),
  * uploads of your own images (converted the way the dataset's own images were made), and the
  * samples you added to the training set. Point datasets: the training and test points as
  * scatter plots, the current input as coordinates and as the features the network actually
@@ -96,25 +95,29 @@ const DROP: Record<string, { title: string; how: string }> = {
 };
 
 function imagePanel(): { el: HTMLElement } {
-  const gridTitle = h('p', { class: 'sub' });
+  const gridTitle = h('h3', { class: 'panel-title' });
   const grid = h('div', { class: 'sample-grid' });
   const shuffle = h('button', { type: 'button', class: 'btn btn-sm', disabled: true }, 'Shuffle');
-  const gridNote = h('p', { class: 'hint', style: { marginTop: '10px' } }, 'Loading…');
+  const gridNote = h('p', { class: 'hint dp-grid-note' }, 'Loading…');
   const key = h('dl', { class: 'dp-key', hidden: true });
   const fileInput = h('input', { type: 'file', accept: 'image/*', multiple: true, id: 'upload-input', class: 'dp-file' }) as HTMLInputElement;
   const dropTitle = h('b');
   const dropHow = h('span', { class: 'hint' });
-  const drop = h('label', { class: 'drop', for: 'upload-input' }, dropTitle, dropHow);
+  const drop = h('label', { class: 'drop', 'data-ground': 'paper', for: 'upload-input' }, h('span', { class: 'drop-words' }, dropTitle, dropHow));
   const list = h('ul', { class: 'uploads' });
-  const customGrid = h('div', { class: 'sample-grid', style: { marginTop: '10px' } });
+  const customGrid = h('div', { class: 'sample-grid dp-yours unknown' });
   const customNote = h('p', { class: 'custom-summary' });
-  const yours = h('p', { class: 'sub' }, 'Your images');
 
   const el = h(
     'div',
-    { class: 'data-cols' },
-    h('div', null, h('div', { class: 'chart-head' }, gridTitle, shuffle), grid, gridNote, key),
-    h('div', null, yours, drop, fileInput, list, h('p', { class: 'sub', style: { marginTop: '22px' } }, 'In the training set'), customGrid, customNote),
+    { class: 'dp-images' },
+    h('div', null, h('div', { class: 'dp-head' }, gridTitle, shuffle), grid, gridNote, key),
+    h(
+      'div',
+      { class: 'dp-own' },
+      h('div', null, h('h3', { class: 'panel-title' }, 'Your images'), drop, fileInput, list),
+      h('div', null, h('h3', { class: 'panel-title' }, 'In the training set'), customGrid, customNote),
+    ),
   );
 
   const isImages = () => store.info.kind === 'image';
@@ -147,7 +150,7 @@ function imagePanel(): { el: HTMLElement } {
       const y = d.testY[i];
       const caption = sampleCaption(d.info, 'test', i, y);
       const tag = h('span', { class: 'thumb-label' }, d.info.glyphs[y]);
-      const btn = h('button', { type: 'button', class: 'thumb', title: caption, 'aria-label': caption, 'aria-pressed': 'false' }, sampleCanvas(x, d.input, 40), tag) as HTMLButtonElement;
+      const btn = h('button', { type: 'button', class: 'thumb', title: caption, 'aria-label': caption, 'aria-pressed': 'false' }, sampleCanvas(x, d.input, 2 * d.input.w), tag) as HTMLButtonElement;
       btn.addEventListener('click', () => setProbe(testProbe(d, i)));
       cells.push({ i, btn, tag, caption });
       grid.append(btn);
@@ -212,7 +215,7 @@ function imagePanel(): { el: HTMLElement } {
       }
       predictUploads(net);
       interval = Math.max(1200, 10 * busy);
-      gridNote.textContent = `${todo.length - wrong} of ${todo.length} classified correctly by the current weights. Mistakes are marked true→predicted in red. Click any ${noun(info)} to feed it through the network.`;
+      gridNote.textContent = `${todo.length - wrong} of ${todo.length} classified correctly by the current weights. Mistakes are marked true→predicted on black. Click any ${noun(info)} to feed it through the network.`;
     };
     slice();
   };
@@ -222,7 +225,7 @@ function imagePanel(): { el: HTMLElement } {
     clear(key);
     key.hidden = !named(info);
     if (key.hidden) return;
-    info.classes.forEach((name, k) => key.append(h('div', null, h('dt', { style: { color: classColor(k) } }, info.glyphs[k]), h('dd', null, name))));
+    info.classes.forEach((name, k) => key.append(h('div', null, h('dt', null, info.glyphs[k]), h('dd', null, name))));
   };
 
   // ── Uploads (kept per dataset; each dataset prepares images its own way) ──
@@ -248,7 +251,7 @@ function imagePanel(): { el: HTMLElement } {
   };
 
   const renderUpload = (u: Upload): HTMLElement => {
-    const row = u.row ?? h('li', { class: 'upload' });
+    const row = u.row ?? h('li', { class: 'upload', 'data-ground': 'paper' });
     u.row = row;
     clear(row);
     const info = store.info;
@@ -259,7 +262,7 @@ function imagePanel(): { el: HTMLElement } {
     paintSample(processed, u.x ?? new Float32Array(size(shape)), shape, 56);
     const meta = h('div', { class: 'upload-meta' }, h('span', { class: 'upload-name', title: u.name }, u.name));
     if (!u.x) {
-      meta.append(h('span', { class: 'layer-error' }, info.id === 'mnist' ? 'No ink found. Try a higher-contrast image.' : 'Nothing stands out from the background. Try a photo with a plain backdrop.'));
+      meta.append(h('span', { class: 'upload-pred' }, info.id === 'mnist' ? 'No ink found. Try a higher-contrast image.' : 'Nothing stands out from the background. Try a photo with a plain backdrop.'));
     } else {
       u.pred = h('span', { class: 'upload-pred' });
       showUploadPrediction(u, store.net.inputSize === u.x.length ? syncShadow() : null);
@@ -298,7 +301,7 @@ function imagePanel(): { el: HTMLElement } {
         },
       }, 'Delete'),
     );
-    row.append(h('img', { src: u.url, alt: `Uploaded image ${u.name}` }), processed, meta, buttons);
+    row.append(h('img', { src: u.url, alt: `Uploaded image ${u.name}` }), u.x ? processed : h('span', { class: 'unknown' }), meta, buttons);
     return row;
   };
 
@@ -339,7 +342,7 @@ function imagePanel(): { el: HTMLElement } {
         list.prepend(renderUpload(u));
         if (x) setProbe({ x, label: null, caption: `Upload · ${f.name}`, key: `upload:${u.id}` });
       } catch {
-        list.prepend(h('li', { class: 'upload' }, h('span'), h('span'), h('span', { class: 'layer-error' }, `${f.name} could not be read as an image.`), h('span')));
+        list.prepend(h('li', { class: 'upload is-failed', 'data-ground': 'paper' }, `${f.name} could not be read as an image.`));
       }
     }
   };
@@ -357,7 +360,7 @@ function imagePanel(): { el: HTMLElement } {
     drop.classList.remove('is-over');
     if (e.dataTransfer?.files) addFiles(e.dataTransfer.files);
   });
-  // Pasting an image anywhere on the page also works (unless section 03 took it as a photo).
+  // Pasting an image anywhere on the page also works (unless the photo panel in Draw took it).
   window.addEventListener('paste', (e) => {
     if (e.defaultPrevented || !isImages()) return;
     const files = Array.from(e.clipboardData?.files ?? []).filter((f) => f.type.startsWith('image/'));
@@ -384,7 +387,7 @@ function imagePanel(): { el: HTMLElement } {
       const rm = h(
         'button',
         { type: 'button', class: 'thumb', title: `${c.name} · ${named(info) ? className(info, c.y) : `label ${c.y}`}. Click to remove it from the training set.` },
-        sampleCanvas(c.x, shape, 40),
+        sampleCanvas(c.x, shape, 2 * shape.w),
         h('span', { class: 'thumb-label' }, info.glyphs[c.y] ?? String(c.y)),
       ) as HTMLButtonElement;
       rm.addEventListener('click', () => {
@@ -398,6 +401,7 @@ function imagePanel(): { el: HTMLElement } {
       customGrid.append(rm);
     }
     const n = store.custom.length;
+    customGrid.classList.toggle('unknown', n === 0);
     const draws = info.id !== 'cifar10';
     customNote.textContent =
       n === 0
@@ -484,7 +488,7 @@ function pointPanel(): { el: HTMLElement } {
     { class: 'hint dp-plot-note' },
     'Click a point, or focus a plot and use the arrow keys, to make it the network’s input. ',
     h('span', { class: 'dp-ring', 'aria-hidden': 'true' }),
-    ' Red rings mark points the current weights get wrong. Each class has its own shape: filled for training points, outlined for test points.',
+    ' Black rings mark what the current weights get wrong, the cross the current input. Each class has its own shape: filled for training points, outlined for test points.',
   );
   const readout = h('div', { class: 'dp-readout', 'aria-live': 'polite' });
   const counts = h('table', { class: 'dp-counts' });
@@ -493,15 +497,14 @@ function pointPanel(): { el: HTMLElement } {
 
   const el = h(
     'div',
-    { class: 'data-cols' },
-    h('div', null, h('p', { class: 'sub' }, 'Training and test points'), plots, plotNote),
+    { class: 'dp-points' },
+    h('div', null, plots, plotNote),
     h(
       'div',
       { class: 'dp-side' },
-      h('div', null, h('p', { class: 'sub' }, 'Current input'), readout),
-      h('div', null, h('p', { class: 'sub' }, 'Points per class'), counts),
-      h('div', null, h('p', { class: 'sub' }, 'Your points'), customList, customNote),
-      h('p', { class: 'hint' }, 'Image uploads apply to the image datasets; here you add points by clicking the decision boundary in 03.'),
+      h('div', null, h('h3', { class: 'panel-title' }, 'Current input'), readout),
+      h('div', null, h('h3', { class: 'panel-title' }, 'Points per class'), counts),
+      h('div', null, h('h3', { class: 'panel-title' }, 'Your points'), customList, customNote),
     ),
   );
 
@@ -523,7 +526,7 @@ function pointPanel(): { el: HTMLElement } {
     if (!d?.points) return;
     const dims = d.points.dims;
     const views: [number, number][] = dims === 2 ? [[0, 1]] : [[0, 1], [0, 2]];
-    plots.classList.toggle('is-3d', dims === 3);
+    el.classList.toggle('is-3d', dims === 3);
     for (const split of ['train', 'test'] as const) {
       for (const axes of views) {
         const canvas = h('canvas', { tabindex: '0', class: 'dp-plot' }) as HTMLCanvasElement;
@@ -531,7 +534,7 @@ function pointPanel(): { el: HTMLElement } {
         const stat = h('p', { class: 'dp-plot-stat' });
         const panel: Panel = { split, axes, canvas, title, stat, size: 0 };
         const splitName = split === 'train' ? 'Training' : 'Test';
-        title.append(h('b', null, splitName), ' · ', mathLabel(`x${SUB[axes[0]]}–x${SUB[axes[1]]}`));
+        title.append(h('b', null, splitName), ' ', mathLabel(`x${SUB[axes[0]]}–x${SUB[axes[1]]}`));
         canvas.setAttribute(
           'aria-label',
           `${splitName} points, x${axes[0] + 1} across, x${axes[1] + 1} up, each class in its own colour and shape. Click a point, or use the arrow keys, to make it the network's input.`,
@@ -541,7 +544,7 @@ function pointPanel(): { el: HTMLElement } {
         canvas.setAttribute('aria-roledescription', 'scatter plot');
         attach(panel);
         panels.push(panel);
-        plots.append(h('div', { class: 'dp-panel' }, title, canvas, stat));
+        plots.append(h('div', { class: 'dp-panel' }, title, h('div', { class: 'dp-plot-box', 'data-ground': 'paper' }, canvas), stat));
       }
     }
     resize();
@@ -549,8 +552,7 @@ function pointPanel(): { el: HTMLElement } {
 
   const resize = () => {
     if (!panels.length) return;
-    const w = plots.clientWidth;
-    const s = Math.max(120, Math.min(300, Math.floor((w - 16) / 2)));
+    const s = Math.max(120, panels[0].canvas.parentElement!.clientWidth);
     for (const p of panels) p.size = s;
     draw();
   };
@@ -639,10 +641,10 @@ function pointPanel(): { el: HTMLElement } {
   // ── Drawing ──
   const tickLabel = (ctx: CanvasRenderingContext2D, i: number, x: number, y: number, align: CanvasTextAlign) => {
     ctx.textAlign = align;
-    ctx.font = '500 11px "IBM Plex Mono", ui-monospace, monospace';
+    ctx.font = `600 13px ${SANS}`;
     ctx.fillText('x', x, y);
     const w = ctx.measureText('x').width;
-    ctx.font = '500 8px "IBM Plex Mono", ui-monospace, monospace';
+    ctx.font = `600 11px ${SANS}`;
     ctx.textAlign = 'left';
     ctx.fillText(String(i + 1), align === 'right' ? x + 0.5 : x + w + 0.5, y + 3);
   };
@@ -669,18 +671,17 @@ function pointPanel(): { el: HTMLElement } {
       ctx.moveTo(Math.round(o[0]) + 0.5, PAD);
       ctx.lineTo(Math.round(o[0]) + 0.5, S - PAD);
       ctx.stroke();
-      ctx.strokeRect(0.5, 0.5, S - 1, S - 1);
       ctx.fillStyle = pal.muted;
       ctx.textBaseline = 'alphabetic';
-      tickLabel(ctx, p.axes[0], S - PAD - 12, Math.round(o[1]) - 5, 'left');
+      tickLabel(ctx, p.axes[0], S - PAD - 16, Math.round(o[1]) - 5, 'left');
       tickLabel(ctx, p.axes[1], Math.round(o[0]) + 5, PAD + 10, 'left');
       const c = coordsOf(d, p.split);
       const y = labelsOf(d, p.split);
       const n = y.length;
       const wrong = pred?.[p.split];
-      // A shape per class (as in 03): filled training points, outlined test points.
-      const rad = n <= 400 && S >= 200 ? 2.6 : 2.1;
-      const ring = rad * 1.6 + 1;
+      // A shape per class (as in the decision boundary): filled training points, outlined test points.
+      const rad = Math.max(2.1, Math.min(n <= 400 ? 3.8 : 3, S / 125));
+      const ring = rad * 1.6 + 1.5;
       const byClass = new Map<number, number[]>();
       for (let i = 0; i < n; i++) {
         const [x, yy] = toScreen(p, r, c, i * dims);
@@ -689,13 +690,14 @@ function pointPanel(): { el: HTMLElement } {
         xy.push(x, yy);
       }
       for (const [k, xy] of byClass) drawMarks(ctx, k, p.split, xy, rad, { color: classColor(k), ink: pal.ink, surface: pal.surface });
-      // Mistakes: a red ring around every misclassified point.
+      // Mistakes: a black ring around every misclassified point.
       if (wrong) {
-        // Slightly see-through, so a crowd of mistakes early in training does not hide the classes.
+        // A crowd of mistakes, as before training, gets faint rings, or they would hide the classes.
+        const crowd = wrong.reduce((m, w, i) => m + Number(w !== y[i]), 0) > 0.2 * n;
         ctx.save();
-        ctx.globalAlpha = 0.75;
-        ctx.strokeStyle = pal.accent;
-        ctx.lineWidth = 1;
+        ctx.globalAlpha = crowd ? 0.5 : 0.8;
+        ctx.strokeStyle = pal.ink;
+        ctx.lineWidth = crowd ? 1 : 1.5;
         ctx.beginPath();
         let k = 0;
         for (let i = 0; i < n; i++) {
@@ -714,25 +716,13 @@ function pointPanel(): { el: HTMLElement } {
         for (const cu of store.custom) {
           if (!cu.coords || cu.coords.length !== dims) continue;
           const [x, yy] = toScreen(p, r, cu.coords, 0);
-          drawMarks(ctx, cu.y, 'custom', [x, yy], 3, { color: classColor(cu.y), ink: pal.ink, surface: pal.surface });
+          drawMarks(ctx, cu.y, 'custom', [x, yy], rad * 1.15, { color: classColor(cu.y), ink: pal.ink, surface: pal.surface });
         }
       }
-      // The current input: a red crosshair, wherever it came from.
+      // The current input: the cross that marks it on the decision boundary too.
       if (probe?.coords && probe.coords.length === dims) {
         const [x, yy] = toScreen(p, r, probe.coords, 0);
-        ctx.strokeStyle = pal.accent;
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.arc(x, yy, 7, 0, 2 * Math.PI);
-        ctx.moveTo(x - 12, yy);
-        ctx.lineTo(x - 8, yy);
-        ctx.moveTo(x + 8, yy);
-        ctx.lineTo(x + 12, yy);
-        ctx.moveTo(x, yy - 12);
-        ctx.lineTo(x, yy - 8);
-        ctx.moveTo(x, yy + 8);
-        ctx.lineTo(x, yy + 12);
-        ctx.stroke();
+        probeCross(ctx, x, yy, 6.5, pal.ink, pal.surface);
       }
     }
   };
@@ -832,7 +822,7 @@ function pointPanel(): { el: HTMLElement } {
     if (probe.x.length === feats.length) featureDefs(dims, feats).forEach((f, k) => row(f.label, probe.x[k], true));
     readout.append(
       table,
-      h('p', { class: 'hint' }, 'The network never sees the point itself, only the features computed from it. Toggle features in the strip at the top to change what it gets.'),
+      h('p', { class: 'hint' }, 'The network never sees the point itself, only the features computed from it. Choose them under Input in Architecture.'),
     );
   };
 
@@ -883,7 +873,7 @@ function pointPanel(): { el: HTMLElement } {
           'li',
           null,
           h('span', { class: 'dp-swatch' }, markSvg(c.y, 'custom', { size: 13 })),
-          h('span', { class: 'dp-custom-text' }, h('b', null, d.info.classes[c.y]), ' ', h('span', { class: 'mono' }, `(${at})`)),
+          h('span', { class: 'dp-custom-text' }, h('b', null, d.info.classes[c.y]), ' ', h('span', { class: 'num' }, `(${at})`)),
           use,
           rm,
         ),
@@ -891,7 +881,7 @@ function pointPanel(): { el: HTMLElement } {
     }
     customNote.textContent = mine.length
       ? `${mine.length === 1 ? 'Your point is' : `Your ${mine.length} points are`} mixed into training, each seen ${CUSTOM_REPEAT}× per epoch.`
-      : 'None yet. Click the decision boundary in 03 to add points of your own.';
+      : 'None yet. Click the plane in Decision boundary with Shift held down to add one.';
   };
 
   store.on('data', () => {

@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 /**
- * Section 09 Units: top digits per unit, the detail panel, activation maximisation, and the
+ * Units: top digits per unit, the detail panel, activation maximisation, and the
  * phone layout. Screenshots land in docs/screenshots/11-units-*.png.
  */
 
@@ -62,10 +62,10 @@ async function shot(page: Page, name: string) {
   await style.evaluate((el) => (el as Element).remove());
 }
 
-/** Waits until the top-k scan has filled every visible card with its top 9 images. */
+/** Waits until the top-k scan has filled every visible card with its top 4 images. */
 async function scanned(page: Page, n: number) {
   await expect(cards(page)).toHaveCount(n);
-  await expect(page.locator('#units-root .units-card .units-mosaic canvas')).toHaveCount(9 * n, { timeout: 60_000 });
+  await expect(page.locator('#units-root .units-card .units-mosaic canvas')).toHaveCount(4 * n, { timeout: 60_000 });
   await expect(status(page)).toContainText('Based on the weights at step');
 }
 
@@ -77,10 +77,10 @@ test('top digits, detail panel and synthesised inputs for each layer', async ({ 
   await trainUntil(page, '(window.raster.store.evals.length >= 3)');
   await page.locator('#units').scrollIntoViewIfNeeded();
 
-  // Conv 1 (the selected layer) has 8 filters; each card shows 9 receptive-field crops (3×3 px).
+  // Conv 1 (the selected layer) has 8 filters; each card shows 4 receptive-field crops (3×3 px).
   await scanned(page, 8);
   await expect(page.locator('#units-root .units-key')).toContainText(
-    'Each card: the 3×3 patches of the 9 test digits that excite the filter most (left), and an input synthesised from blank to excite it (right).',
+    'Each card: the 3×3 patches of the 4 test digits that excite the filter most, then an input synthesised from blank to excite it.',
   );
   const crop = await page.locator('#units-root .units-card .units-mosaic canvas').first().evaluate((c: HTMLCanvasElement) => [c.width, c.height]);
   expect(crop).toEqual([3, 3]);
@@ -98,6 +98,11 @@ test('top digits, detail panel and synthesised inputs for each layer', async ({ 
   expect(await page.locator('#units-root .units-card .units-mosaic canvas').first().evaluate((c: HTMLCanvasElement) => c.width)).toBe(8);
   await expect(page.locator('#units-root .units-synth-note')).toHaveText('Optimises an input for each of the 16 filters, 160 steps each.');
 
+  // With nothing picked, the page shows the first filter that fires; the rest of the lab has no unit selected.
+  await expect(page.locator('#units-root .units-card[aria-pressed="true"]')).toHaveCount(1);
+  expect(await raster(page, (r) => r.store.selectedUnit)).toBeNull();
+  await expect(page.locator('#units-detail .units-digit')).toHaveCount(16 + 8);
+
   // Clicking a card selects that filter (network diagram and inspector follow) and opens details.
   await cards(page).nth(2).click();
   expect(await raster(page, (r) => [r.store.selected, r.store.selectedUnit])).toEqual([1, 2]);
@@ -105,14 +110,12 @@ test('top digits, detail panel and synthesised inputs for each layer', async ({ 
   await expect(cards(page).nth(0)).toHaveAttribute('aria-pressed', 'false');
   const detail = page.locator('#units-detail');
   await expect(detail.locator('h3')).toHaveText('Filter 3');
-  await expect(detail.locator('h3')).toHaveClass(/panel-title/);
-  await expect(detail.locator('h3')).toHaveCSS('font-size', '16px');
   await expect(detail.locator('.units-digit')).toHaveCount(16 + 8);
   await expect(detail.locator('.units-digit-box')).toHaveCount(16 + 8);
   await expect(detail.locator('.units-label-col')).toHaveCount(10);
   await expect(detail.locator('.units-label-sum')).toContainText(/^(Mostly|Mixed:|All)/);
-  await expect(detail.locator('.units-stats')).toContainText(/fires at [<>]?\d+(\.\d)?% of positions/);
-  await expect(detail.locator('.units-stats')).toContainText('sees 8×8 px');
+  await expect(detail.locator('.units-stats')).toContainText(/Fires at [<>]?\d+(\.\d)?% of positions/);
+  await expect(detail.locator('.units-stats')).toContainText('Sees 8×8 px');
   await expect(detail).toContainText('The box marks the 8×8 patch where the filter fired hardest.');
   // A conv filter fires somewhere on every digit, even its weakest: no "switches it off" claim.
   await expect(detail.locator('.units-weak-title')).toHaveText('Weakest responses · bottom 8');
@@ -132,7 +135,7 @@ test('top digits, detail panel and synthesised inputs for each layer', async ({ 
   expect(await raster(page, (r) => r.store.probe?.key)).toBe(`test:${idx}`);
   await expect(detail.locator('.units-digit').first()).toHaveAttribute('aria-pressed', 'true');
   await expect(detail.locator('.units-probe')).toContainText(new RegExp(`^Current input, test digit #${idx} · label \\d: [\\d.]+, as high as the strongest of the 2,000 test digits\\.$`));
-  const max = (await detail.locator('.units-stats').innerText()).match(/max ([\d.]+)/)![1];
+  const max = (await detail.locator('.units-stats').innerText()).match(/Max\s+([\d.]+)/)![1];
   expect(probeValue(await detail.locator('.units-probe').innerText()).toFixed(3)).toBe(max);
 
   // Synthesise the whole layer: the button turns into Stop, cards fill in, the result is reported.
@@ -185,7 +188,7 @@ test('top digits, detail panel and synthesised inputs for each layer', async ({ 
   await cards(page).nth(7).click();
   await expect(detail.locator('.units-digit-box')).toHaveCount(0);
   await expect(detail).toContainText('the logit for digit 7');
-  await expect(detail.locator('.units-stats')).toContainText(/predicted for \d+(\.\d)?% of digits/);
+  await expect(detail.locator('.units-stats')).toContainText(/Predicted for \d+(\.\d)?% of digits/);
   await expect(detail.locator('.units-weak-title')).toHaveText(/^(What switches it off · weakest 8|Weakest responses · bottom 8)$/);
   // A trained output unit's favourite digits are mostly its own digit.
   const sevens = await detail.locator('.units-label-col').nth(7).locator('.units-label-n').innerText();
@@ -234,7 +237,7 @@ test('while training, the current input is ranked with the scan’s weights; the
       if (!w.sampling) return;
       const st = document.querySelector('#units-root .synced-status')?.textContent ?? '';
       const d = document.getElementById('units-detail')!;
-      const dim = document.querySelector('#units-root .units-layout')!.classList.contains('is-updating');
+      const dim = document.getElementById('units-root')!.classList.contains('is-updating');
       w.samples.push([st, d.dataset.step ?? '', String(dim)]);
       requestAnimationFrame(tick);
     };
@@ -277,11 +280,11 @@ test('deep conv stacks: fields are clipped to the 28×28 image in text and crops
   const widths = await page.locator('#units-root .units-card .units-mosaic canvas').evaluateAll((cs) => cs.map((c) => (c as HTMLCanvasElement).width));
   expect(new Set(widths)).toEqual(new Set([28]));
   await expect(page.locator('#units-root .units-key')).toContainText(
-    'Each card: the 9 test digits that excite the filter most (left), and an input synthesised from blank to excite it (right).',
+    'Each card: the 4 test digits that excite the filter most, then an input synthesised from blank to excite it.',
   );
   await cards(page).first().click();
   const detail = page.locator('#units-detail');
-  await expect(detail.locator('.units-stats')).toContainText('sees whole image');
+  await expect(detail.locator('.units-stats')).toContainText('Sees whole image');
   await expect(detail).toContainText('The box marks the pixels the filter sees from the position where it fired hardest.');
   await expect(detail).toContainText('The filter at the centre of its map sees the whole image.');
   await expect(page.locator('#units')).not.toContainText(/(38|58)×(38|58)/);
@@ -322,7 +325,7 @@ test('follows the selection from other views, shows all units on request, works 
   await expect(page.locator('#units-show-all')).toHaveText('Show all 64');
   // Collapsing keeps the button in place on screen instead of leaving the page below the section.
   expect(Math.abs((await page.locator('#units-show-all').boundingBox())!.y - y0)).toBeLessThan(2);
-  await expect(page.locator('#units-root .units-card .units-mosaic canvas')).toHaveCount(9 * 32, { timeout: 60_000 });
+  await expect(page.locator('#units-root .units-card .units-mosaic canvas')).toHaveCount(4 * 32, { timeout: 60_000 });
 
   // Keyboard: Tab to a card and press Enter.
   await cards(page).nth(4).focus();
@@ -352,7 +355,7 @@ test('phone width: no horizontal overflow, detail below the cards', async ({ pag
     w.heights = [];
     const tick = () => {
       const root = document.getElementById('units-root');
-      const layout = document.querySelector('#units-root .units-layout');
+      const layout = document.querySelector('#units-root .units-main');
       const st = document.querySelector('#units-root .synced-status');
       if (root && layout && st) {
         w.tops.push(Math.round(layout.getBoundingClientRect().top - root.getBoundingClientRect().top));
@@ -369,7 +372,7 @@ test('phone width: no horizontal overflow, detail below the cards', async ({ pag
     return { tops: w.tops.slice(), heights: w.heights.slice() };
   });
   expect(new Set(tops).size, `cards start at ${[...new Set(tops)].join(', ')} px`).toBe(1);
-  expect(Math.max(...heights), 'the status row is one 28 px line').toBeLessThanOrEqual(30);
+  expect(Math.max(...heights), 'the status row is one line').toBeLessThanOrEqual(44);
   await page.selectOption('#units-layer', '1');
   await scanned(page, 16);
   await cards(page).nth(5).click();
@@ -390,7 +393,7 @@ test('phone width: no horizontal overflow, detail below the cards', async ({ pag
   expect(sec, 'nothing pokes out of the section').toEqual([]);
   const [grid, detail] = await Promise.all([page.locator('#units-root .units-grid').boundingBox(), page.locator('#units-detail').boundingBox()]);
   expect(detail!.y).toBeGreaterThan(grid!.y + grid!.height - 1);
-  expect((await status(page).boundingBox())!.height).toBeLessThanOrEqual(30);
+  expect((await status(page).boundingBox())!.height).toBeLessThanOrEqual(44);
   await shot(page, '11-units-phone.png');
 });
 
@@ -421,7 +424,7 @@ test('a unit that never fires says so, and shows the digits closest to firing (N
   await page.locator('#units').scrollIntoViewIfNeeded();
   await page.selectOption('#units-layer', '2');
   await scanned(page, 32);
-  // Push Dense 3's first unit's bias far below anything its inputs reach (as "Apply to network" in 06 would change weights).
+  // Push Dense 3's first unit's bias far below anything its inputs reach (as "Apply to network" in Backpropagation would change weights).
   await page.evaluate(() => {
     const r = (window as unknown as Page2).raster;
     const ws = r.store.net.getWeights();
@@ -434,10 +437,10 @@ test('a unit that never fires says so, and shows the digits closest to firing (N
   await expect(page.locator('#units-root .units-key')).toContainText(/(One unit never fires \(dead\); its card shows|\d+ units never fire \(dead\); their cards show) the digits closest to firing\./);
   await first.click();
   const detail = page.locator('#units-detail');
-  await expect(detail.locator('.units-stats')).toContainText('never fires');
-  await expect(detail.locator('.units-stats')).not.toContainText('fires on');
+  await expect(detail.locator('.units-stats')).toContainText('Fires never');
+  await expect(detail.locator('.units-stats')).not.toContainText('Fires on');
   await expect(detail).toContainText('Never fires on the 2,000 test digits; digits are ranked by pre-activation instead');
-  await expect(detail.locator('.units-block > .sub').first()).toHaveText('Closest to firing · top 16');
+  await expect(detail.locator('.units-block > .panel-title').first()).toHaveText('Closest to firing · top 16');
   await expect(detail.locator('.units-weak-title')).toHaveText('Furthest from firing · bottom 8');
   await expect(detail).toContainText('Labels of the 50 closest to firing');
   await expect(detail).not.toContainText('What switches it off');
@@ -445,7 +448,7 @@ test('a unit that never fires says so, and shows the digits closest to firing (N
   // The current input ties with every digit, and the line says so.
   await expect(detail.locator('.units-probe')).toContainText('0.000, the same as all 2,000 test digits.');
 
-  // 08 counts it among the dead units.
+  // Distributions counts it among the dead units.
   await page.locator('#distributions').scrollIntoViewIfNeeded();
   await page.click('#dist-q-a');
   const dead = page.locator('#dist-root .dist-panel').nth(2).locator('.dist-stats > span', { hasText: 'dead units' });
@@ -460,7 +463,7 @@ test('CIFAR-10: colour crops and thumbnails, class names, a colour synthesis', a
   await page.locator('#units').scrollIntoViewIfNeeded();
   await scanned(page, 8);
   await expect(page.locator('#units-root .units-key')).toContainText(
-    'Each card: the 3×3 patches of the 9 test images that excite the filter most (left), and an input synthesised from plain grey to excite it (right).',
+    'Each card: the 3×3 patches of the 4 test images that excite the filter most, then an input synthesised from plain grey to excite it.',
   );
   const crop = await page.locator('#units-root .units-card .units-mosaic canvas').first().evaluate((c: HTMLCanvasElement) => [c.width, c.height]);
   expect(crop).toEqual([3, 3]);
@@ -523,7 +526,7 @@ test('point datasets: top points, response maps over the plane or a slice, point
   await expect(page.locator('#units-synth')).toBeHidden();
   await expect(page.locator('#units-root .units-synth-note')).toHaveText('Each card maps the unit’s response over the input plane, x₁ across and x₂ up.');
   await expect(page.locator('#units-root .units-key')).toContainText(
-    'Each card: the 9 test points that excite the unit most, in their class colours among the rest (left), and its response over the input plane (right). Red is positive, blue negative.',
+    'Each card: the 9 test points that excite the unit most, in their class colours among the rest, then its response over the input plane. Red is positive, blue negative.',
   );
   expect(await maps.first().evaluate((c: HTMLCanvasElement) => [c.width, c.height])).toEqual([48, 48]);
   // Tanh units: the maps are diverging, red where positive and blue where negative.
@@ -579,13 +582,13 @@ test('point datasets: top points, response maps over the plane or a slice, point
   await expect(page.locator('#units-root .units-card-title')).toHaveText(['Class 0', 'Class 1']);
   await expect(page.locator('#units-root .units-card-foot').first()).toHaveText(/^predicted for [<>]?\d+% of points$/, { timeout: 60_000 });
 
-  // 3-D: the maps show the slice set in 03, and follow it.
+  // 3-D: the maps show the slice set in Decision boundary, and follow it.
   await switchTo(page, 'shells', 'Shells · ');
   await page.locator('#units').scrollIntoViewIfNeeded();
   await page.selectOption('#units-layer', '0');
   await expect(maps).toHaveCount(8, { timeout: 60_000 });
-  await expect(page.locator('#units-root .units-synth-note')).toHaveText('Each card maps the unit’s response over the slice x₃ = 0.00; move the slice in 03 Decision boundary.');
-  await expect(page.locator('#units-root .units-key')).toContainText('its response over the slice x₃ = 0.00 (right)');
+  await expect(page.locator('#units-root .units-synth-note')).toHaveText('Each card maps the unit’s response over the slice x₃ = 0.00; move the slice in Decision boundary.');
+  await expect(page.locator('#units-root .units-key')).toContainText('then its response over the slice x₃ = 0.00');
   const before = await maps.first().evaluate((c: HTMLCanvasElement) => c.toDataURL());
   await page.evaluate(() => {
     const s = document.getElementById('bd-slice') as HTMLInputElement;
@@ -601,8 +604,9 @@ test('point datasets: top points, response maps over the plane or a slice, point
 
   // A conv layer cannot read a list of features: the section says what to do.
   await page.evaluate(() => (window as unknown as Page2).raster.actions.setSpec([{ kind: 'conv', filters: 4, kernel: 3, act: 'relu', pool: false }]));
-  await expect(page.locator('#units-root .units-grid-note')).toHaveText('Fix the architecture in 01 to see what its units respond to.');
-  await expect(page.locator('#units-root .units-layout')).toBeHidden();
+  await expect(page.locator('#units-root .units-grid-note')).toHaveText('Fix the network in Architecture to see what its units respond to.');
+  await expect(page.locator('#units-root .units-main')).toBeHidden();
+  await expect(page.locator('#units-root .units-page')).toBeHidden();
   await page.evaluate(() => (window as unknown as Page2).raster.actions.setSpec([{ kind: 'dense', units: 4, act: 'relu' }]));
   await expect(page.locator('#units-root .units-grid-note')).toBeHidden();
   await expect(cards(page)).toHaveCount(4);

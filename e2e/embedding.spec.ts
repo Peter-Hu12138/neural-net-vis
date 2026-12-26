@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 /**
- * Section 11 Embedding: the PCA map (automatic), t-SNE (on request, animated), hover, click,
+ * Embedding: the PCA map (automatic), t-SNE (on request, animated), hover, click,
  * digit highlight, mistakes, orientation across training steps, manual weight updates, Reset,
  * a dead layer, dark mode and the phone layout. Screenshots land in
  * docs/screenshots/13-embedding-*.png.
@@ -71,7 +71,7 @@ async function settled(page: Page) {
   await expect(progress(page)).toBeHidden({ timeout: 60_000 });
 }
 
-/** Height of the status row: one line (28 px) at every width, idle or busy (UX-6). */
+/** Height of the status row: one line at every width, idle or busy (UX-6). */
 const statusHeight = (page: Page) => status(page).evaluate((el) => el.getBoundingClientRect().height);
 /** Top of the map, relative to the section: must not move when a run starts or ends. */
 const plotTop = (page: Page) => page.locator('#embed-root .embed-plot').evaluate((el) => Math.round(el.getBoundingClientRect().top - el.closest('section')!.getBoundingClientRect().top));
@@ -122,19 +122,20 @@ async function probeCoords(page: Page): Promise<[number, number]> {
   return [Number(m[1].replace(/−/g, '-')), Number(m[2].replace(/−/g, '-'))];
 }
 
-/** WCAG contrast of each digit colour against the surface, and its CIE76 distance from the accent. */
+/** WCAG contrast of each digit colour against the surface, and its distance from the ink. */
 async function digitColours(page: Page) {
   return page.evaluate(() => {
     const cs = getComputedStyle(document.documentElement);
-    const hex = (v: string) => [1, 3, 5].map((i) => parseInt(v.trim().slice(i, i + 2), 16));
+    // The colour tokens are registered, so the page hands them over as rgb().
+    const rgb = (v: string) => v.match(/[\d.]+/g)!.slice(0, 3).map(Number);
     const lin = (c: number) => ((c /= 255) <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
     const lum = (v: string) => {
-      const [r, g, b] = hex(v).map(lin);
+      const [r, g, b] = rgb(v).map(lin);
       return 0.2126 * r + 0.7152 * g + 0.0722 * b;
     };
     // OKLab, ×100 so a distance reads like ΔE.
     const lab = (v: string) => {
-      const [r, g, b] = hex(v).map(lin);
+      const [r, g, b] = rgb(v).map(lin);
       const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
       const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
       const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
@@ -146,14 +147,14 @@ async function digitColours(page: Page) {
     };
     const dist = (p: number[], q: number[]) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
     const surface = cs.getPropertyValue('--surface');
-    const accent = lab(cs.getPropertyValue('--accent'));
+    const ink = lab(cs.getPropertyValue('--ink'));
     const colours = Array.from({ length: 10 }, (_, d) => cs.getPropertyValue(`--cat-${d}`));
     const labs = colours.map(lab);
     return colours.map((c, d) => {
       const a = lum(c);
       const s = lum(surface);
       const nearest = Math.min(...labs.filter((_, k) => k !== d).map((q) => dist(labs[d], q)));
-      return { d, colour: c.trim(), contrast: (Math.max(a, s) + 0.05) / (Math.min(a, s) + 0.05), fromAccent: dist(labs[d], accent), nearest };
+      return { d, colour: c.trim(), contrast: (Math.max(a, s) + 0.05) / (Math.min(a, s) + 0.05), fromInk: dist(labs[d], ink), nearest };
     });
   });
 }
@@ -167,14 +168,18 @@ test('PCA map: automatic, numerals, hover preview, click to probe, highlight and
   await expect(page.locator('#embed-layer')).toHaveValue('2');
   await expect(page.locator('#embed-method-pca')).toHaveAttribute('aria-pressed', 'true');
   await settled(page);
-  expect(await statusHeight(page)).toBeLessThanOrEqual(30);
+  expect(await statusHeight(page)).toBeLessThanOrEqual(44);
   await expect(canvas(page)).toHaveAttribute('aria-label', /PCA map of 1,000 test digits at Dense 3/);
-  await expect(page.locator('#embed-stats')).toContainText('Digits 1,000 · 100 of each');
+  await expect(page.locator('#embed-stats')).toContainText('Digits 1,000 100 of each');
   await expect(page.locator('#embed-stats')).toContainText('Values per digit 32 at Dense 3');
-  await expect(page.locator('#embed-stats')).toContainText(/Variance shown \d+\.\d% \(PC1 \d+\.\d%, PC2 \d+\.\d%\)/);
+  await expect(page.locator('#embed-stats')).toContainText(/Variance shown \d+\.\d% PC1 \d+\.\d%, PC2 \d+\.\d%/);
   await expect(page.locator('#embed-root .embed-hints')).toContainText('PCA finds the two directions');
-  const size = await canvas(page).evaluate((c: HTMLCanvasElement) => [c.clientWidth, c.clientHeight]);
-  expect(size).toEqual([640, 640]);
+  // The map fills its column and is low enough to be seen whole.
+  const size = await canvas(page).evaluate((c: HTMLCanvasElement) => ({ w: c.clientWidth, h: c.clientHeight, column: c.parentElement!.clientWidth }));
+  expect(size.w).toBe(size.column);
+  expect(size.w).toBeGreaterThan(640);
+  expect(size.h).toBeGreaterThan(640);
+  expect(size.h).toBeLessThan(1000);
   expect((await numeralSpots(page)).length).toBeGreaterThan(60);
 
   // Hover: tooltip with label and prediction, plus coordinates with a true minus sign (EMB-9).
@@ -199,13 +204,13 @@ test('PCA map: automatic, numerals, hover preview, click to probe, highlight and
   await expect(page.locator('#embed-root .embed-aside .sub').first()).toHaveText('Current input');
   await expect(page.locator('#embed-preview')).toContainText(`Test digit #${index}`);
   await expect(page.locator('#embed-preview')).toContainText(/PC1 −?\d.* · PC2 /);
-  await expect(page.locator('#embed-preview')).toContainText('Marked on the map with a red cross');
+  await expect(page.locator('#embed-preview')).toContainText('Marked on the map with a cross');
   await expect(page.locator('#embed-root .embed-keys')).toContainText('Current input');
 
   // Mark mistakes: a ring per misclassified digit, counted in the key.
   await page.locator('#embed-mistakes').check();
   await expect(page.locator('#embed-root .embed-keys')).toContainText(/Misclassified · \d+ of 1,000/);
-  await expect(page.locator('#embed-stats')).toContainText(/Misclassified \d+ \(\d+\.\d%\)/);
+  await expect(page.locator('#embed-stats')).toContainText(/Misclassified \d+ \d+\.\d%/);
   await shot(page, '13-embedding-pca.png');
 
   // Drawing on the pad fires a probe event per pointer move: they coalesce into one repaint per
@@ -244,7 +249,7 @@ test('PCA map: automatic, numerals, hover preview, click to probe, highlight and
   expect(repaint.blits).toBe(1);
   expect(repaint.fills).toBeLessThan(10);
   expect(repaint.preview).toContain('Your drawing');
-  expect(repaint.preview).toContain('Marked on the map with a red cross');
+  expect(repaint.preview).toContain('Marked on the map with a cross');
   // Back to the clicked test digit.
   await raster(page, (r) => {
     const w = window as unknown as { e2eSavedProbe: Raster['store']['probe'] };
@@ -301,7 +306,7 @@ test('t-SNE runs only on request, animates, and is kept when switching back', as
   await expect(runText).toHaveText(/^Iteration \d+ \/ 500 · KL \d+\.\d\d$/, { timeout: 30_000 });
   const first = Number((await runText.textContent())!.match(/Iteration (\d+)/)![1]);
   // The status row stays one line and the map does not move while it runs (UX-6).
-  expect(await statusHeight(page)).toBeLessThanOrEqual(30);
+  expect(await statusHeight(page)).toBeLessThanOrEqual(44);
   expect(await plotTop(page)).toBe(top);
   await shot(page, '13-embedding-tsne-running.png');
 
@@ -413,7 +418,7 @@ test('orientation across steps, manual weight updates, Reset and a dead layer', 
   await page.keyboard.press('Enter');
   await page.keyboard.press('Escape');
   await page.mouse.move(5, 5);
-  await expect(page.locator('#embed-preview')).toContainText('Marked on the map with a red cross');
+  await expect(page.locator('#embed-preview')).toContainText('Marked on the map with a cross');
   let prev = await probeCoords(page);
   let prevRaw: Float32Array | null = null;
   let rawFlips = 0;
@@ -445,7 +450,7 @@ test('orientation across steps, manual weight updates, Reset and a dead layer', 
   console.log(`20 single steps on the logits layer: raw PCA sign flips ${rawFlips}, mirrored maps shown ${mirrored}`);
   expect(mirrored).toBe(0);
 
-  // EMB-2 / UX-1: "Apply to network" in 06 changes the weights but not the step. The map is
+  // EMB-2 / UX-1: "Apply to network" in Backpropagation changes the weights but not the step. The map is
   // marked out of date and recomputed when it is back on screen; then it is current again.
   const runs: string[] = [];
   await page.exposeFunction('e2eRun', (channel: string) => runs.push(channel));
@@ -472,7 +477,7 @@ test('orientation across steps, manual weight updates, Reset and a dead layer', 
   await expect.poll(() => runs.filter((c) => c === 'embedding').length, { timeout: 10_000 }).toBeGreaterThan(0);
   await settled(page);
   await expect(status(page)).toContainText(`Based on the weights at step ${fmtStep(before.step)}.`);
-  await expect(page.locator('#embed-preview')).toContainText('Marked on the map with a red cross');
+  await expect(page.locator('#embed-preview')).toContainText('Marked on the map with a cross');
 
   // EMB-3 / F5: Reset re-initialises the weights but keeps the layer the reader picked …
   await page.selectOption('#embed-layer', '0');
@@ -505,7 +510,7 @@ test('orientation across steps, manual weight updates, Reset and a dead layer', 
   });
   await expect(canvas(page)).toHaveAttribute('aria-label', /Every digit gives the same values at this layer/, { timeout: 30_000 });
   await settled(page);
-  await expect(page.locator('#embed-stats')).toContainText('Variance 0 · every digit gives the same values');
+  await expect(page.locator('#embed-stats')).toContainText('Variance 0 every digit gives the same values');
   await expect(page.locator('#embed-stats')).not.toContainText('Variance shown');
   await expect(page.locator('#embed-preview')).toContainText('Every digit lands on the same point at this layer');
   // Nothing to hover: no tooltip, no ticks.
@@ -542,16 +547,16 @@ test('dark mode follows the theme; digit colours keep their contrast in both the
   await expect.poll(async () => Math.min(...(await pixel()))).toBeGreaterThan(200);
   const light = await digitColours(page);
   // The numerals are the data marks: every digit colour reads at 4.5:1 or more on the surface,
-  // and none is mistaken for the red that marks the input and the mistakes (EMB-4, UX-5, UX-7).
+  // and none is mistaken for the ink that marks the input and the mistakes (EMB-4, UX-5, UX-7).
   for (const [theme, cols] of [
     ['light', light],
     ['dark', dark],
   ] as const) {
-    console.log(`${theme}: ${cols.map((c) => `${c.d} ${c.colour} ${c.contrast.toFixed(2)}:1 ΔE ${c.fromAccent.toFixed(0)} nearest ${c.nearest.toFixed(1)}`).join(' | ')}`);
+    console.log(`${theme}: ${cols.map((c) => `${c.d} ${c.colour} ${c.contrast.toFixed(2)}:1 ΔE ${c.fromInk.toFixed(0)} nearest ${c.nearest.toFixed(1)}`).join(' | ')}`);
     for (const c of cols) {
       expect(c.contrast, `${theme} --cat-${c.d}`).toBeGreaterThanOrEqual(4.5);
-      // OKLab ΔE×100: clear of the state red (UX-5), and no two digits nearly the same colour (NEW-1).
-      expect(c.fromAccent, `${theme} --cat-${c.d} vs --accent`).toBeGreaterThanOrEqual(12);
+      // OKLab ΔE×100: clear of the ink of the marks (UX-5), and no two digits nearly the same colour (NEW-1).
+      expect(c.fromInk, `${theme} --cat-${c.d} vs --ink`).toBeGreaterThanOrEqual(12);
       expect(c.nearest, `${theme} --cat-${c.d} vs its nearest digit colour`).toBeGreaterThanOrEqual(9);
     }
   }
@@ -563,7 +568,7 @@ test('phone width: no horizontal overflow, panel below the map, tap to pick', as
   await trainUntil(page, '(window.raster.store.evals.length >= 3)');
   await page.locator('#embedding').scrollIntoViewIfNeeded();
   await settled(page);
-  expect(await statusHeight(page)).toBeLessThanOrEqual(30);
+  expect(await statusHeight(page)).toBeLessThanOrEqual(44);
   const width = await canvas(page).evaluate((c: HTMLCanvasElement) => c.clientWidth);
   expect(width).toBeLessThanOrEqual(358);
   expect(width).toBeGreaterThan(300);
@@ -584,7 +589,7 @@ test('phone width: no horizontal overflow, panel below the map, tap to pick', as
   const top = await plotTop(page);
   await page.click('#embed-method-tsne');
   await expect(page.locator('#embed-run-text')).toHaveText(/^Iteration \d+/, { timeout: 30_000 });
-  expect(await statusHeight(page)).toBeLessThanOrEqual(30);
+  expect(await statusHeight(page)).toBeLessThanOrEqual(44);
   expect(await plotTop(page)).toBe(top);
   const caption = (await page.locator('#embed-run-text').boundingBox())!;
   expect(caption.x + caption.width).toBeLessThanOrEqual(plot.x + plot.width);
@@ -625,7 +630,7 @@ test('CIFAR-10: class names as the legend, colour thumbnails, no digits anywhere
   await expect(page.locator('#embed-root .embed-aside .sub').nth(1)).toHaveText('Classes');
   await expect(page.locator('#embed-root .embed-chip')).toHaveText(names.map((n, k) => `${k} ${n}`));
   await expect(page.locator('#embed-digit-3')).toHaveAttribute('aria-label', 'Highlight cat (drawn as 3)');
-  await expect(page.locator('#embed-stats')).toContainText('Images 1,000 · 100 of each');
+  await expect(page.locator('#embed-stats')).toContainText('Images 1,000 100 of each');
   await expect(page.locator('#embed-stats')).toContainText('Values per image 32 at Dense 3');
   await expect(canvas(page)).toHaveAttribute('aria-label', /^PCA map of 1,000 test images at Dense 3, each drawn as the numeral of its class/);
   expect((await numeralSpots(page)).length).toBeGreaterThan(20);
@@ -642,7 +647,7 @@ test('CIFAR-10: class names as the legend, colour thumbnails, no digits anywhere
     return { n, width: c.getBoundingClientRect().width };
   });
   expect(colour.n).toBeGreaterThan(500);
-  expect(colour.width).toBe(104);
+  expect(colour.width).toBe(168);
   await page.mouse.move(5, 5);
   await page.click('#embed-digit-3');
   await expect(page.locator('#embed-digit-3')).toHaveAttribute('aria-pressed', 'true');
@@ -670,17 +675,17 @@ test('point data: every test point, class chips, where each point lies in the in
   await expect(page.locator('#note-embed')).toHaveText(`How a layer arranges ${nText} test points, flattened to two dimensions with PCA or t-SNE.`);
   await expect(page.locator('#embed-layer option')).toHaveText(['Input features · 2', 'Dense 1 · 8', 'Dense 2 · 8', 'Output · 3 logits']);
   await expect(page.locator('#embed-root .embed-chip')).toHaveText(['Class 0', 'Class 1', 'Class 2']);
-  await expect(page.locator('#embed-stats')).toContainText(new RegExp(`Points ${nText} · (\\d+ of each|every test point)`));
+  await expect(page.locator('#embed-stats')).toContainText(new RegExp(`Points ${nText} (\\d+ of each|every test point)`));
   await expect(page.locator('#embed-stats')).toContainText('Values per point 8 at Dense 2');
   await expect(canvas(page)).toHaveAttribute('aria-label', new RegExp(`^PCA map of ${nText} test points at Dense 2`));
   expect((await numeralSpots(page)).length).toBeGreaterThan(20);
 
-  // The legend's input cross is drawn like the one on the map: halo, ink outline, accent (UX-5).
+  // The legend's input cross is drawn like the one on the map: ink on a halo of paper (UX-5).
   const strokes = await page.locator('#embed-root .embed-cross-icon path').evaluateAll((ps) => ps.map((p) => getComputedStyle(p).stroke));
   const tokens = await page.evaluate(() => {
     const probe = document.createElement('i');
     document.body.append(probe);
-    const out = ['--surface', '--ink', '--accent'].map((t) => {
+    const out = ['--surface', '--ink'].map((t) => {
       probe.style.color = `var(${t})`;
       return getComputedStyle(probe).color;
     });
@@ -700,7 +705,7 @@ test('point data: every test point, class chips, where each point lies in the in
   await expect.poll(() => raster(page, (r) => r.store.probe?.key)).toBe(`test:${index}`);
   await page.mouse.move(5, 5);
   await expect(page.locator('#embed-preview')).toContainText(`Test point #${index}`);
-  await expect(page.locator('#embed-preview')).toContainText('Marked on the map with a red cross');
+  await expect(page.locator('#embed-preview')).toContainText('Marked on the map with a cross');
   await shot(page, '13-embedding-points.png');
 
   // The input layer of 2-D points: PCA only turns the plane, so it shows all of the variance.

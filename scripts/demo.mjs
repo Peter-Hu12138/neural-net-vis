@@ -1,7 +1,7 @@
 /**
- * Films docs/demo.gif, the recording at the top of the README, on the running page: the tour's cover,
- * XOR without and with a hidden layer, one weight walking downhill, a digit being drawn and read, and
- * the lab. Needs ffmpeg.
+ * Films docs/demo.gif, the recording at the top of the README, on the running page: the poster printing
+ * itself, a line learnt, XOR without and with a hidden layer, one weight walking downhill, and a digit
+ * being drawn and read. Needs ffmpeg.
  *
  *   npm run build && npx vite preview --port 4173 &
  *   node scripts/demo.mjs http://localhost:4173/ docs/demo.gif [demo.mp4]
@@ -80,12 +80,20 @@ const until = async (i, ok, ms = 30_000) => {
   for (const t0 = Date.now(); Date.now() - t0 < ms; await page.waitForTimeout(60)) if (ok(await figure(i))) return;
 };
 
-await page.goto(new URL('#tour', url).href);
-await page.locator('#tour-title').waitFor();
-await page.waitForTimeout(150);
+await page.goto(url);
+const poster = page.locator('#poster-raster[data-seen]');
+await poster.waitFor();
 
-await scene(1.7, () => until(1, (seen) => seen > 13_000));
-await scene(1, () => click('.tour-dots li:nth-child(2) button'));
+await scene(2, async () => {
+  for (const t0 = Date.now(); Date.now() - t0 < 40_000; await page.waitForTimeout(60)) if (Number(await poster.getAttribute('data-right')) > 0.99) return;
+});
+await scene(1, async () => {
+  await page.waitForTimeout(700);
+  await click('a:text-is("Take the tour")');
+  await page.locator('#tour-title').waitFor();
+});
+await scene(1.6, () => until(0, (acc) => acc > 98.5));
+await scene(1, () => click('#tour-next'));
 await scene(1.6, () => page.waitForTimeout(2800));
 await scene(1, () => click('#tour-next'));
 await scene(2.4, () => until(0, (acc) => acc > 97.5));

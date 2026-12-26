@@ -31,11 +31,11 @@ import {
 } from './boundary2d';
 import { axisName, backToFront, classSurfaces, nearSide, orbit, project, type Mesh } from './boundaryMath';
 import { drawMarks, type MarkKind } from './marks';
-import { onThemeChange, palette } from './theme';
+import { onThemeChange, palette, SANS } from './theme';
 import { hideTip, showTip } from './tip';
 
 /**
- * Section 03 for 3-D point datasets: the data cube with the decision surface, turned by dragging,
+ * Decision boundary, 3-D point datasets: the data cube with the decision surface, turned by dragging,
  * plus a movable slice through it shown flat beside the cube.
  */
 
@@ -174,8 +174,8 @@ export function create3D(): View {
     axisSeg.append(b);
     return b;
   });
-  const slider = h('input', { type: 'range', id: 'bd-slice', min: '-1.25', max: '1.25', step: '0.05', value: '0' }) as HTMLInputElement;
-  const sliceVal = h('output', { class: 'mono bd-slice-val', for: 'bd-slice' });
+  const slider = h('input', { type: 'range', class: 'range', id: 'bd-slice', min: '-1.25', max: '1.25', step: '0.05', value: '0' }) as HTMLInputElement;
+  const sliceVal = h('output', { class: 'bd-slice-val', for: 'bd-slice' });
   slider.addEventListener('input', () => setSlice({ pos: Number(slider.value) }));
   const sliceNote = h('p', { class: 'hint' });
 
@@ -210,9 +210,9 @@ export function create3D(): View {
   const sliceCtl = h(
     'div',
     { class: 'bd-slice-ctl' },
-    h('span', { class: 'label' }, 'Slice'),
-    h('div', { class: 'bd-row' }, h('span', { class: 'hint' }, 'Across'), axisSeg),
-    h('label', { class: 'bd-slider', for: 'bd-slice' }, h('span', { class: 'hint' }, 'Position'), slider, sliceVal),
+    h('h3', { class: 'panel-title' }, 'Slice'),
+    h('div', { class: 'field' }, h('span', { class: 'label' }, 'Across'), axisSeg),
+    h('label', { class: 'bd-slider', for: 'bd-slice' }, h('span', { class: 'label' }, 'Position'), sliceVal, slider),
     sliceNote,
   );
   const el = h(
@@ -254,12 +254,12 @@ export function create3D(): View {
   function drawOrbit(d: Data): void {
     const p = palette();
     const W = Math.max(240, orbitBox.clientWidth || 480);
-    const H = Math.round(Math.min(W * 0.86, 540));
+    const H = Math.round(Math.min(W * 0.92, 680));
     const ctx = fitCanvas(canvas, W, H);
     const dpr = canvas.width / W;
     const r = vox?.r ?? field?.r ?? pointDomain(d);
     const m = orbit(yaw, pitch);
-    const scale = Math.min((W / 2 - 26) / (r * Math.SQRT2), (H / 2 - 22) / (r * Math.sqrt(3)));
+    const scale = Math.min((W / 2 - 26) / (r * Math.SQRT2), (H / 2 - 14) / (r * Math.sqrt(3)));
     const cx = W / 2;
     const cy = H / 2;
     const P = (x: number, y: number, z: number) => project(m, x, y, z, scale, cx, cy);
@@ -432,7 +432,7 @@ export function create3D(): View {
         for (const g of groups.values()) drawMarks(ctx, g.cls, g.kind, g.xy, s, { color: p.cat[g.cls % 10], ink: p.ink, surface: p.surface });
         ctx.globalAlpha = 1;
       }
-      if (ly.probe) probeCross(ctx, ly.probe.x, ly.probe.y, 6, p.accent, p.surface);
+      if (ly.probe) probeCross(ctx, ly.probe.x, ly.probe.y, 6, p.ink, p.surface);
     };
     for (let b = DEPTH_BINS - 1; b >= 0; b--) drawLayer(layers[0][b], b);
 
@@ -457,7 +457,7 @@ export function create3D(): View {
       }
       const res = field.res;
       ctx.save();
-      ctx.globalAlpha = 0.6;
+      ctx.globalAlpha = 0.85;
       ctx.imageSmoothingEnabled = true;
       ctx.setTransform(
         (dpr * (P10[0] - P00[0])) / res,
@@ -504,7 +504,7 @@ export function create3D(): View {
     screenPts = Array.from(order, (i) => hits[i]);
 
     // Axis names just outside the positive end of their edges.
-    ctx.font = '700 13px Archivo, "Helvetica Neue", Arial, sans-serif';
+    ctx.font = `700 14px ${SANS}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     for (let a = 0; a < 3; a++) {
@@ -521,7 +521,7 @@ export function create3D(): View {
       const x = e[0] + (dx / len) * 10 + (mx / ml) * 10;
       const y = e[1] + (dy / len) * 10 + (my / ml) * 10;
       ctx.lineWidth = 4;
-      ctx.strokeStyle = p.bg;
+      ctx.strokeStyle = p.surface;
       ctx.strokeText(axisName(a), x, y);
       ctx.fillStyle = p.ink;
       ctx.fillText(axisName(a), x, y);
@@ -540,7 +540,7 @@ export function create3D(): View {
 
   function drawSlice(): void {
     if (!field) return;
-    const w = Math.min(340, planeBox.clientWidth || 300);
+    const w = Math.min(560, planeBox.clientWidth || 300);
     plane.draw(w);
     const slab = slabWidth(field.r);
     plane.canvas.dataset.slice = `${slice.axis}:${slice.pos.toFixed(2)}`;

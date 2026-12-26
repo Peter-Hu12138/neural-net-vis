@@ -1,10 +1,10 @@
 import './builder.css';
 import { select, setFrozen, setKeepWeights, setSpec } from '../actions';
-import { featureDefs } from '../data/features';
 import { describe, matchBlocks, type LayerInfo } from '../nn/network';
 import { ACTIVATIONS, fmtShape, size, type Act, type Arch, type ConvSpec, type DenseSpec, type LayerSpec } from '../nn/types';
 import { presetsFor, store } from '../store';
 import { $, clear, h, int, selectField } from './dom';
+import { featurePicker } from './features';
 
 const MAX_CONV = 4;
 const MAX_DENSE = 3;
@@ -32,18 +32,12 @@ export function layerDetail(spec: LayerSpec | null): string {
   return `${spec.units} · ${act}`;
 }
 
-/** The network's input in words: "28×28×1 grey image" or "5 features: x₁, x₂, x₁², x₂², x₁x₂". */
-export function inputWords(): { shape: string; rest: string } {
-  const info = store.info;
+/** The network's input in words: "28×28×1" and "grey image", or "5" and "features". */
+function inputWords(): { shape: string; rest: string } {
   const s = store.input;
-  if (info.kind === 'image') return { shape: fmtShape(s), rest: s.c === 1 ? ' grey image' : s.c === 3 ? ' colour image' : ` image, ${s.c} channels` };
-  let labels: string[];
-  try {
-    labels = featureDefs(info.dims!, store.features).map((f) => f.label);
-  } catch {
-    labels = store.features.slice();
-  }
-  return { shape: `${s.c} feature${s.c === 1 ? '' : 's'}`, rest: `: ${labels.join(', ')}` };
+  const shape = fmtShape(s);
+  if (store.info.kind === 'image') return { shape, rest: s.c === 1 ? ' grey image' : s.c === 3 ? ' colour image' : ` image, ${s.c} channels` };
+  return { shape, rest: s.c === 1 ? ' feature' : ' features' };
 }
 
 /** Multiply-adds for one forward pass, a rough measure of training cost per sample. */
@@ -82,6 +76,8 @@ const optionsWith = (values: number[], current: number) =>
 
 export function mountBuilder(): void {
   const root = $('builder');
+  /** One for good: a re-render moves it into the new Input card, so a toggled feature keeps its focus. */
+  const features = featurePicker();
 
   const freezeButton = (block: number, name: string) => {
     const on = store.isFrozen(block);
@@ -99,9 +95,28 @@ export function mountBuilder(): void {
     return b;
   };
 
+  /** The name of a layer with weights; a click shows them in Weights. */
+  const title = (block: number, name: string) => {
+    const t = h('span', { class: 'layer-title', role: 'button', tabindex: '0', title: 'Inspect weights' }, name);
+    t.addEventListener('click', () => select(block));
+    t.addEventListener('keydown', (e) => {
+      if ((e as KeyboardEvent).key === 'Enter') select(block);
+    });
+    return t;
+  };
+
+  const card = (block: number, index: string, tools: (HTMLElement | null)[], ...rest: (HTMLElement | null)[]) =>
+    h(
+      'li',
+      { class: `layer${store.selected === block ? ' is-selected' : ''}${store.isFrozen(block) ? ' is-frozen' : ''}`, 'data-block': String(block) },
+      h('div', { class: 'layer-head' }, h('span', { class: 'layer-idx' }, index), ...tools),
+      ...rest,
+    );
+
   const render = () => {
     // Re-rendering replaces every control; keep keyboard focus on the one that was in use.
-    const focused = document.activeElement instanceof HTMLElement && root.contains(document.activeElement) ? document.activeElement.id : '';
+    const active = document.activeElement instanceof HTMLElement && root.contains(document.activeElement) ? document.activeElement : null;
+    const focused = active?.id ?? '';
     clear(root);
     const spec = store.spec;
     const arch = store.arch;
@@ -127,87 +142,54 @@ export function mountBuilder(): void {
     list.append(
       h(
         'li',
-        { class: 'layer is-fixed' },
-        h('span', { class: 'layer-idx' }, 'IN'),
-        h('div', { class: 'layer-main' }, h('span', { class: 'layer-title' }, 'Input'), h('span', { class: 'layer-shape builder-input' }, h('b', null, input.shape), input.rest)),
-        h('span'),
+        { class: 'layer' },
+        h('div', { class: 'layer-head' }, h('span', { class: 'layer-idx' }, 'In'), h('span', { class: 'layer-title' }, 'Input'), h('span', { class: 'layer-shape builder-input' }, h('b', null, input.shape), input.rest)),
+        pointsData ? features : null,
       ),
     );
 
     spec.forEach((l, i) => {
       const li = info[i];
-      const fields = h('div', { class: 'layer-fields' });
       const id = (n: string) => `l${i}-${n}`;
+      const act = selectField(id('act'), 'Activation', actOptions, l.act, (a) => update(i, { act: a as Act }));
+      let fields: HTMLElement[];
       if (l.kind === 'conv') {
-        fields.append(
-          selectField(id('filters'), 'Filters', optionsWith(FILTERS, l.filters), l.filters, (filters) => update(i, { filters })),
-          selectField(id('kernel'), 'Kernel', [{ value: 3, label: '3×3' }, { value: 5, label: '5×5' }], l.kernel, (kernel) => update(i, { kernel: kernel as 3 | 5 })),
-          selectField(id('act'), 'Activation', actOptions, l.act, (act) => update(i, { act: act as Act })),
-        );
         const pool = h('input', { type: 'checkbox', id: id('pool'), checked: l.pool }) as HTMLInputElement;
         pool.addEventListener('change', () => update(i, { pool: pool.checked }));
-        fields.append(h('label', { class: 'check', for: id('pool'), style: { alignSelf: 'end', paddingBottom: '4px' } }, pool, 'Max-pool 2×2'));
+        fields = [
+          selectField(id('filters'), 'Filters', optionsWith(FILTERS, l.filters), l.filters, (filters) => update(i, { filters })),
+          selectField(id('kernel'), 'Kernel', [{ value: 3, label: '3×3' }, { value: 5, label: '5×5' }], l.kernel, (kernel) => update(i, { kernel: kernel as 3 | 5 })),
+          act,
+          h('div', { class: 'field' }, h('label', { class: 'label', for: id('pool') }, 'Max-pool'), h('label', { class: 'check', for: id('pool') }, pool, '2×2')),
+        ];
       } else {
-        fields.append(
-          selectField(id('units'), 'Units', optionsWith(UNITS, l.units), l.units, (units) => update(i, { units })),
-          selectField(id('act'), 'Activation', actOptions, l.act, (act) => update(i, { act: act as Act })),
-        );
+        fields = [selectField(id('units'), 'Units', optionsWith(UNITS, l.units), l.units, (units) => update(i, { units })), act];
       }
       const name = layerName(l, i);
-      const title = h('span', { class: 'layer-title', role: 'button', tabindex: '0', title: 'Inspect weights' }, name);
-      title.addEventListener('click', () => select(i));
-      title.addEventListener('keydown', (e) => {
-        if ((e as KeyboardEvent).key === 'Enter') select(i);
-      });
-      const frozen = store.isFrozen(i);
       list.append(
-        h(
-          'li',
-          { class: `layer${store.selected === i ? ' is-selected' : ''}${frozen ? ' is-frozen' : ''}`, 'data-block': String(i) },
-          h('span', { class: 'layer-idx' }, `L${i + 1}`),
-          h(
-            'div',
-            { class: 'layer-main' },
-            title,
-            fields,
-            h(
-              'div',
-              { class: 'layer-foot' },
-              h('span', { class: 'layer-shape' }, '→ ', h('b', null, fmtShape(li.outShape)), ` · ${int(li.params)} params`),
-              li.error ? null : freezeButton(i, name),
-            ),
-            li.error ? h('span', { class: 'layer-error' }, li.error) : null,
-          ),
-          h('button', { type: 'button', id: `remove-${i}`, class: 'btn btn-sm btn-icon', 'aria-label': `Remove ${name}`, title: 'Remove layer', onclick: () => remove(i) }, '×'),
+        card(
+          i,
+          String(i + 1),
+          [
+            title(i, name),
+            li.error ? null : freezeButton(i, name),
+            h('button', { type: 'button', id: `remove-${i}`, class: 'btn btn-sm btn-icon', 'aria-label': `Remove ${name}`, title: 'Remove layer', onclick: () => remove(i) }, '×'),
+          ],
+          h('span', { class: 'layer-shape' }, '→ ', h('b', null, fmtShape(li.outShape)), ` · ${int(li.params)} params`),
+          h('div', { class: `layer-fields is-${l.kind}` }, ...fields),
+          li.error ? h('span', { class: 'layer-error' }, li.error) : null,
         ),
       );
     });
 
     const out = info[info.length - 1];
     const outIdx = spec.length;
-    const outTitle = h('span', { class: 'layer-title', role: 'button', tabindex: '0', title: 'Inspect weights' }, 'Output');
-    outTitle.addEventListener('click', () => select(outIdx));
-    outTitle.addEventListener('keydown', (e) => {
-      if ((e as KeyboardEvent).key === 'Enter') select(outIdx);
-    });
-    const outFrozen = store.isFrozen(outIdx);
     list.append(
-      h(
-        'li',
-        { class: `layer is-fixed${store.selected === outIdx ? ' is-selected' : ''}${outFrozen ? ' is-frozen' : ''}`, 'data-block': String(outIdx) },
-        h('span', { class: 'layer-idx' }, 'OUT'),
-        h(
-          'div',
-          { class: 'layer-main' },
-          outTitle,
-          h(
-            'div',
-            { class: 'layer-foot' },
-            h('span', { class: 'layer-shape' }, 'Dense ', h('b', null, String(store.classes)), ` · softmax · ${int(out.params)} params`),
-            store.valid ? freezeButton(outIdx, 'Output') : null,
-          ),
-        ),
-        h('span'),
+      card(
+        outIdx,
+        'Out',
+        [title(outIdx, 'Output'), store.valid ? freezeButton(outIdx, 'Output') : null],
+        h('span', { class: 'layer-shape' }, 'Dense ', h('b', null, String(store.classes)), ` · softmax · ${int(out.params)} params`),
       ),
     );
 
@@ -216,7 +198,7 @@ export function mountBuilder(): void {
       'button',
       {
         type: 'button',
-        class: 'btn btn-sm',
+        class: 'btn',
         disabled: nConv >= MAX_CONV || !!blocked,
         'aria-describedby': blocked ? 'builder-conv-why' : undefined,
         onclick: () => {
@@ -231,7 +213,7 @@ export function mountBuilder(): void {
       'button',
       {
         type: 'button',
-        class: 'btn btn-sm',
+        class: 'btn',
         disabled: nDense >= MAX_DENSE,
         onclick: () => editLayers([...spec, { kind: 'dense', units: pointsData ? 8 : 32, act: pointsData ? 'tanh' : 'relu' }]),
       },
@@ -255,20 +237,14 @@ export function mountBuilder(): void {
     root.append(
       presets,
       list,
-      h(
-        'div',
-        { class: 'builder-actions' },
-        addConv,
-        addDense,
-        blocked ? h('p', { class: 'hint builder-why', id: 'builder-conv-why' }, blocked) : null,
-      ),
+      h('div', { class: 'builder-actions' }, addConv, addDense, blocked ? h('p', { class: 'hint builder-why', id: 'builder-conv-why' }, blocked) : null),
+      ...warnings.map((w) => h('p', { class: 'notice builder-warn' }, w)),
       h(
         'div',
         { class: 'builder-foot' },
         h('span', { class: 'label' }, 'Parameters'),
-        h('span', { class: 'builder-total' }, frozenParams ? h('span', { class: 'builder-frozen' }, `${int(frozenParams)} frozen · `) : null, h('b', null, int(total))),
+        h('div', { class: 'builder-total' }, h('b', null, int(total)), frozenParams ? h('span', { class: 'builder-frozen' }, `${int(frozenParams)} frozen`) : null),
       ),
-      ...warnings.map((w) => h('p', { class: 'notice builder-warn' }, w)),
       h(
         'div',
         { class: 'builder-keep' },
@@ -277,20 +253,15 @@ export function mountBuilder(): void {
           'p',
           { class: 'hint' },
           store.keepWeights
-            ? 'On: when you edit the layers or switch to a dataset with the same input, each layer keeps its weights (and its freeze setting) as long as its size and the size of its input stay the same, even with a new activation. A layer whose size or input size changes starts from random weights.'
-            : 'Off: every edit starts the whole network from random weights. Turn this on to keep the layers you did not change.',
+            ? 'On: a layer keeps its weights and its freeze setting as long as its size and the size of its input stay the same, even with a new activation. The others start from random weights.'
+            : 'Off: every edit starts the whole network from random weights.',
         ),
-      ),
-      h(
-        'p',
-        { class: 'hint builder-note' },
-        pointsData
-          ? 'Each dense layer connects every input feature or unit to every unit of the next. Editing the architecture resets the training history. A frozen layer keeps its weights while the others train.'
-          : 'Convolutions use 3×3 or 5×5 kernels, stride 1 and same padding. Editing the architecture resets the training history. A frozen layer keeps its weights while the others train.',
+        h('p', { class: 'hint' }, `${pointsData ? 'Every unit sees all values of the layer before it.' : 'Convolutions have stride 1 and same padding.'} An edit also clears the training curves.`),
       ),
     );
 
     if (focused) document.getElementById(focused)?.focus();
+    else if (active && features.contains(active)) active.focus();
   };
 
   render();

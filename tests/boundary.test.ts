@@ -54,8 +54,9 @@ describe('confidence shading', () => {
     const probs = new Float32Array([0.5, 0.5, 1, 0, 0, 1, 0.2, 0.8]);
     const img = new Uint8ClampedArray(16);
     paintRegions(img, probs, 2, cat, surface, false);
-    // A 50/50 cell is nearly the surface.
-    expect(img[0]).toBeGreaterThan(240);
+    // A 50/50 cell is nearly the surface, a certain one mostly its class.
+    expect(img[0]).toBeGreaterThan(235);
+    expect(shadeAmount(1, false)).toBeGreaterThan(0.6);
     expect(img[2]).toBe(255);
     // A certain class-0 cell moves toward blue: red and green drop, blue stays.
     const t = shadeAmount(1, false);

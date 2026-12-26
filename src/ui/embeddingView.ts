@@ -36,19 +36,16 @@ import { layerName } from './builder';
 import { $, append, clear, fmt, h, int, pct, segmented, selectField } from './dom';
 import { fitCanvas, paintSample } from './draw';
 import { isCurrent, syncedSection, type Stamp } from './snapshot';
-import { onThemeChange, palette, type Palette } from './theme';
+import { onThemeChange, type Palette, palette, SANS } from './theme';
 import { hideTip, showTip } from './tip';
 
 /**
- * Section 11: how one layer arranges a balanced set of up to 1,000 test samples (every test point
+ * Embedding: how one layer arranges a balanced set of up to 1,000 test samples (every test point
  * of a point dataset), flattened to 2-D with PCA (recomputed automatically, cheap and linear) or
  * t-SNE (on request, animated). Every sample is drawn as its class's numeral; colour repeats what
  * the numeral says, and the class chips double as the legend.
  */
 
-const MONO = '"IBM Plex Mono", ui-monospace, monospace';
-const SANS = 'Archivo, "Helvetica Neue", Arial, sans-serif';
-const MAX_PLOT = 640;
 const FADE = 0.12;
 const HIT_RADIUS = 12;
 const CHANNEL = 'embedding';
@@ -61,14 +58,13 @@ export function crossIcon(cls = 'embed-cross-icon'): SVGSVGElement {
   svg.setAttribute('class', cls);
   svg.setAttribute('aria-hidden', 'true');
   const arms = (extra: number) => {
-    const a = 5 - extra;
-    const b = 13 + extra;
+    const a = 6 - extra;
+    const b = 14 + extra;
     return `M${-b} 0H${-a}M${a} 0H${b}M0 ${-b}V${-a}M0 ${a}V${b}`;
   };
   for (const [cls2, width, extra] of [
-    ['is-halo', 8, 3],
-    ['is-outline', 4, 1],
-    ['is-mark', 2, 0],
+    ['is-halo', 7, 2],
+    ['is-mark', 3, 0],
   ] as const) {
     const p = document.createElementNS(SVG, 'path');
     p.setAttribute('d', arms(extra));
@@ -143,10 +139,9 @@ interface BaseKey {
 }
 
 /**
- * The current-input cross, shared by 10 and 11: four arms around (x, y), drawn as a 2 px surface
- * halo, then a 1 px ink outline, then the 2 px accent stroke, so it reads by shape on any colour,
- * including class colours close to the accent (UX-5). Arms run from `gap` to `arm` px out; the
- * default gap leaves the numeral at the centre (the marked sample itself) readable.
+ * The current-input cross, shared by Attribution and Embedding: four black arms around (x, y) on a
+ * 2 px halo of paper, so it reads by its shape on any class colour (UX-5). Arms run from `gap` to
+ * `arm` px out; the default gap leaves the numeral at the centre (the marked sample itself) readable.
  */
 export function drawInputCross(ctx: CanvasRenderingContext2D, x: number, y: number, p: Palette, arm = 14, gap = 6): void {
   const layer = (colour: string, width: number, extra: number) => {
@@ -166,9 +161,8 @@ export function drawInputCross(ctx: CanvasRenderingContext2D, x: number, y: numb
   };
   ctx.save();
   ctx.lineCap = 'butt';
-  layer(p.surface, 8, 3); // the ink outline plus 2 px on every side, ends included
-  layer(p.ink, 4, 1); // 1 px around the accent stroke
-  layer(p.accent, 2, 0);
+  layer(p.surface, 7, 2); // 2 px on every side, ends included
+  layer(p.ink, 3, 0);
   ctx.restore();
 }
 
@@ -314,7 +308,7 @@ export function mountEmbedding(): void {
   const canvas = h('canvas', { id: 'embed-canvas', role: 'img', tabindex: '0', 'aria-label': 'Embedding of test samples' }) as HTMLCanvasElement;
   /** Live caption over the map while t-SNE runs (iteration and KL); never moves the layout. */
   const runText = h('div', { class: 'embed-run-text', id: 'embed-run-text', hidden: true });
-  const plotBox = h('div', { class: 'embed-plot' }, canvas, runText);
+  const plotBox = h('div', { class: 'embed-plot', 'data-ground': 'paper' }, canvas, runText);
 
   const previewHead = h('p', { class: 'sub' }, 'Current input');
   const previewCanvas = h('canvas', { class: 'embed-preview-img', role: 'img', 'aria-label': 'Preview of the current input' }) as HTMLCanvasElement;
@@ -576,7 +570,7 @@ export function mountEmbedding(): void {
     const options = [{ value: -1, label: `${pts() ? 'Input features' : 'Input pixels'} · ${int(inputSize)}` }];
     blocks.forEach((b, i) => {
       const spec = i < store.net.spec.length ? store.net.spec[i] : null;
-      // One name for the output layer across 08–11: "Output · 10 logits".
+      // One name for the output layer across the sections: "Output · 10 logits".
       options.push({ value: i, label: `${layerName(spec, i)} · ${spec ? fmtShape(b.outShape) : `${b.out.length} logits`}` });
     });
     layerSlot.append(selectField('embed-layer', 'Layer', options, layer, (v) => setLayer(v)));
@@ -827,7 +821,7 @@ export function mountEmbedding(): void {
     drawMarks();
   });
 
-  const PREVIEW = 104;
+  const PREVIEW = 168;
 
   /**
    * Point data has no picture: the preview shows where the point lies in the input (x₁ across, x₂
@@ -839,7 +833,7 @@ export function mountEmbedding(): void {
     const ctx = fitCanvas(previewCanvas, PREVIEW, PREVIEW);
     const p = d.points!;
     const r = pointDomain(d);
-    const pad = 6;
+    const pad = 8;
     const w = PREVIEW - 2 * pad;
     const sx = (u: number) => pad + ((u + r) / (2 * r)) * w;
     const sy = (v: number) => pad + ((r - v) / (2 * r)) * w;
@@ -852,16 +846,16 @@ export function mountEmbedding(): void {
     const tc = p.testCoords;
     for (let i = 0; i < d.testY.length; i++) {
       ctx.fillStyle = catColour(d.testY[i]);
-      ctx.fillRect(sx(tc[i * p.dims]) - 1, sy(tc[i * p.dims + 1]) - 1, 2, 2);
+      ctx.fillRect(sx(tc[i * p.dims]) - 1.25, sy(tc[i * p.dims + 1]) - 1.25, 2.5, 2.5);
     }
     ctx.globalAlpha = 1;
     if (coords) {
       const x = sx(coords[0]);
       const y = sy(coords[1]);
-      if (mark === 'input') drawInputCross(ctx, x, y, pal, 9, 3);
+      if (mark === 'input') drawInputCross(ctx, x, y, pal, 13, 5);
       else {
         ctx.beginPath();
-        ctx.arc(x, y, 5, 0, Math.PI * 2);
+        ctx.arc(x, y, 7, 0, Math.PI * 2);
         ctx.fillStyle = cls !== null ? catColour(cls) : pal.ink;
         ctx.fill();
         ctx.lineWidth = 2;
@@ -926,7 +920,7 @@ export function mountEmbedding(): void {
     const pcaShown = !!v && v.method === 'pca' && !v.flat && !!probePt && probePt.key === p.key && probePt.coords === v.coords;
     if (pcaShown) previewMeta.append(h('div', null, `PC1 ${pc(v!, probePt!.a)} · PC2 ${pc(v!, probePt!.b)}`));
     const marked = pcaShown || (!!v && v.method === 'tsne' && !v.flat && probeIndex(v) !== null);
-    const act = marked ? 'Marked on the map with a red cross' : v?.flat ? `Every ${one()} lands on the same point at this layer` : `Hover a ${one()} on the map to see it here`;
+    const act = marked ? 'Marked on the map with a cross' : v?.flat ? `Every ${one()} lands on the same point at this layer` : `Hover a ${one()} on the map to see it here`;
     previewMeta.append(h('div', { class: 'embed-preview-act' }, act));
   };
 
@@ -975,20 +969,21 @@ export function mountEmbedding(): void {
     clear(stats);
     clear(methodHint);
     const wrong = v?.preds ? v.preds.reduce((acc, p, i) => acc + (p !== v.labels[i] ? 1 : 0), 0) : null;
-    const stat = (label: string, value: string) => h('div', null, `${label} `, h('b', null, value));
+    // The spaces are for the text alone: the parts stand below each other.
+    const stat = (label: string, value: string, more = '') => h('div', { class: 'kpi' }, h('span', { class: 'label' }, label), ' ', h('b', null, value), more ? ' ' : null, more ? h('span', { class: 'label' }, more) : null);
     if (s) {
       const r = s.res;
-      stats.append(stat(cap(one(2)), `${int(r.indices.length)} · ${perClass(r.labels)}`));
-      stats.append(stat(`Values per ${one()}`, `${int(r.dim)} at ${layerTitle(r.layer)}`));
+      stats.append(stat(cap(one(2)), int(r.indices.length), perClass(r.labels)));
+      stats.append(stat(`Values per ${one()}`, int(r.dim), `at ${layerTitle(r.layer)}`));
       if (r.flat) {
-        stats.append(stat('Variance', `0 · every ${one()} gives the same values`));
+        stats.append(stat('Variance', '0', `every ${one()} gives the same values`));
       } else if (r.method === 'pca' && r.pca) {
-        stats.append(stat('Variance shown', `${pct(r.pca.explained[0] + r.pca.explained[1])} (PC1 ${pct(r.pca.explained[0])}, PC2 ${pct(r.pca.explained[1])})`));
+        stats.append(stat('Variance shown', pct(r.pca.explained[0] + r.pca.explained[1]), `PC1 ${pct(r.pca.explained[0])}, PC2 ${pct(r.pca.explained[1])}`));
       } else if (r.kl !== undefined) {
-        stats.append(stat('KL divergence', `${fmt(r.kl, 2)} after ${int(r.iterations)} iterations`));
+        stats.append(stat('KL divergence', fmt(r.kl, 2), `after ${int(r.iterations)} iterations`));
         stats.append(stat('Perplexity', String(r.perplexity ?? DEFAULT_PERPLEXITY)));
       }
-      if (wrong !== null) stats.append(stat('Misclassified', `${int(wrong)} (${pct(wrong / r.indices.length)})`));
+      if (wrong !== null) stats.append(stat('Misclassified', int(wrong), pct(wrong / r.indices.length)));
     }
     stats.hidden = !stats.firstChild;
 
@@ -997,7 +992,7 @@ export function mountEmbedding(): void {
         h(
           'p',
           { class: 'hint' },
-          `PCA finds the two directions in which this layer’s values vary most and projects every ${one()} onto them. It is a linear map, so distances along the axes are real and any new input can be placed on it: the red cross marks the current input.`,
+          `PCA finds the two directions in which this layer’s values vary most and projects every ${one()} onto them. It is a linear map, so distances along the axes are real and any new input can be placed on it: the cross marks the current input.`,
         ),
       );
     } else {
@@ -1031,7 +1026,7 @@ export function mountEmbedding(): void {
     `Every ${one()} gives the same values at this layer, so there is nothing to spread out. This happens when all of its units are switched off (dead ReLUs) or saturated.`;
 
   const message = (): string => {
-    if (!store.valid) return 'Fix the architecture in 01 to see its embedding.';
+    if (!store.valid) return 'Fix the network in Architecture to see its embedding.';
     if (!store.data) return `Waiting for ${info().name} to load…`;
     if (error) return `The embedding failed: ${error}`;
     if (running && running.method === method && running.layer === layer) return phaseText(running);
@@ -1039,47 +1034,63 @@ export function mountEmbedding(): void {
     return 'Not computed yet.';
   };
 
-  /** Centred lines of text inside the plot frame. */
+  /** Centred lines of text on a patch of paper, which stands out from the screen of dots. */
   const paintNote = (ctx: CanvasRenderingContext2D, text: string, L: number, T: number, pw: number, ph: number, colour: string) => {
-    ctx.fillStyle = colour;
-    ctx.font = `500 13px ${SANS}`;
+    ctx.font = `500 15px ${SANS}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     const lines = wrapLines(ctx, text, Math.min(420, pw - 48));
-    const lh = 19;
+    const lh = 21;
+    const w = Math.max(...lines.map((line) => ctx.measureText(line).width)) + 40;
+    const box = lines.length * lh + 28;
+    ctx.fillStyle = palette().surface;
+    ctx.fillRect(L + (pw - w) / 2, T + (ph - box) / 2, w, box);
+    ctx.fillStyle = colour;
     lines.forEach((line, i) => ctx.fillText(line, L + pw / 2, T + ph / 2 + (i - (lines.length - 1) / 2) * lh));
   };
 
   /**
-   * Paints everything: frame, axes, the numerals and mistake rings (cached as the scatter layer),
+   * The plot's size: as wide as its column, and low enough to be seen whole. The height is only
+   * measured when the width changes, so the page never jumps.
+   */
+  let plot = { w: 0, h: 0 };
+  const plotSize = () => {
+    const w = Math.max(240, plotBox.clientWidth || 640);
+    if (w !== plot.w) plot = { w, h: Math.min(w, Math.max(480, window.innerHeight - 120)) };
+    return plot;
+  };
+
+  /**
+   * Paints everything: axes, the numerals and mistake rings (cached as the scatter layer),
    * then the marks on top. Called when the points, the highlight, the theme or the size change.
    */
   function draw(): void {
     const p = palette();
-    const S = Math.max(240, Math.min(MAX_PLOT, plotBox.clientWidth || MAX_PLOT));
-    const ctx = fitCanvas(canvas, S, S);
+    const { w: W, h: H } = plotSize();
+    const ctx = fitCanvas(canvas, W, H);
     const v = view();
+    // Nothing to show yet: the canvas stays clear over a screen of dots.
+    plotBox.classList.toggle('unknown', !v);
     const isPca = (v?.method ?? method) === 'pca';
-    const L = isPca ? 46 : 8;
-    const B = isPca ? 44 : 8;
-    const T = 8;
-    const R = 8;
-    const pw = S - L - R;
-    const ph = S - T - B;
+    const L = isPca && v ? 58 : 8;
+    const B = isPca && v ? 52 : 8;
+    const T = 12;
+    const R = 12;
+    const pw = W - L - R;
+    const ph = H - T - B;
     runText.style.left = `${L + 8}px`;
     runText.style.top = `${T + 8}px`;
     runText.style.maxWidth = `${pw - 16}px`;
-    ctx.fillStyle = p.surface;
-    ctx.fillRect(L, T, pw, ph);
-    ctx.strokeStyle = p.hair;
-    ctx.lineWidth = 1;
-    ctx.strokeRect(L + 0.5, T + 0.5, pw - 1, ph - 1);
+    if (v) {
+      ctx.fillStyle = p.surface;
+      ctx.fillRect(0, 0, W, H);
+    }
     baseKey = null;
 
     if (!v || v.flat) {
       geo = null;
       const text = v ? flatNote() : message();
-      paintNote(ctx, text, L, T, pw, ph, v ? p.ink2 : p.muted);
+      paintNote(ctx, text, L, T, pw, ph, p.ink);
       canvas.setAttribute('aria-label', v ? `${v.method === 'pca' ? 'PCA' : 't-SNE'} of ${int(v.labels.length)} test ${one(v.labels.length)} at ${layerTitle(v.layer)}: ${text}` : text);
       updateRunText();
       return;
@@ -1110,8 +1121,8 @@ export function mountEmbedding(): void {
     const sy = (y: number) => T + ph / 2 - (y - cy) * scale;
 
     if (isPca && v.pca) {
-      // Ticks on the frame, axis names below and to the left.
-      ctx.font = `400 10px ${MONO}`;
+      // A hairline per tick, axis names below and to the left.
+      ctx.font = `500 11px ${SANS}`;
       ctx.fillStyle = p.muted;
       const xs = niceTicks(cx - pw / 2 / scale, cx + pw / 2 / scale, Math.max(3, Math.round(pw / 110)));
       ctx.textAlign = 'center';
@@ -1120,9 +1131,9 @@ export function mountEmbedding(): void {
         const x = Math.round(sx(t)) + 0.5;
         if (x < L + 2 || x > L + pw - 2) continue;
         ctx.fillStyle = p.hair;
-        ctx.fillRect(x - 0.5, T + ph, 1, 4);
+        ctx.fillRect(x - 0.5, T, 1, ph);
         ctx.fillStyle = p.muted;
-        ctx.fillText(tickLabel(t, xs.step), x, T + ph + 6);
+        ctx.fillText(tickLabel(t, xs.step), x, T + ph + 7);
       }
       const ys = niceTicks(cy - ph / 2 / scale, cy + ph / 2 / scale, Math.max(3, Math.round(ph / 110)));
       ctx.textAlign = 'right';
@@ -1131,17 +1142,17 @@ export function mountEmbedding(): void {
         const y = Math.round(sy(t)) + 0.5;
         if (y < T + 2 || y > T + ph - 2) continue;
         ctx.fillStyle = p.hair;
-        ctx.fillRect(L - 4, y - 0.5, 4, 1);
+        ctx.fillRect(L, y - 0.5, pw, 1);
         ctx.fillStyle = p.muted;
-        ctx.fillText(tickLabel(t, ys.step), L - 6, y);
+        ctx.fillText(tickLabel(t, ys.step), L - 7, y);
       }
       ctx.fillStyle = p.ink2;
-      ctx.font = `600 11px ${SANS}`;
+      ctx.font = `600 13px ${SANS}`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'alphabetic';
-      ctx.fillText(`PC1 · ${pct(v.pca.explained[0])} of variance`, L + pw / 2, S - 6);
+      ctx.fillText(`PC1 · ${pct(v.pca.explained[0])} of variance`, L + pw / 2, H - 11);
       ctx.save();
-      ctx.translate(12, T + ph / 2);
+      ctx.translate(16, T + ph / 2);
       ctx.rotate(-Math.PI / 2);
       ctx.textBaseline = 'middle';
       ctx.fillText(`PC2 · ${pct(v.pca.explained[1])}`, 0, 0);
@@ -1154,14 +1165,15 @@ export function mountEmbedding(): void {
       xy[2 * s] = sx(c[2 * s]);
       xy[2 * s + 1] = sy(c[2 * s + 1]);
     }
-    const fs = S < 420 ? 10 : 11;
+    const fs = W < 420 ? 11 : W < 700 ? 12 : 13;
+    const ring = 0.7 * fs;
     const cats = Array.from({ length: store.classes }, (_, k) => catColour(k));
     const glyphs = Array.from({ length: store.classes }, (_, k) => glyph(k));
     ctx.save();
     ctx.beginPath();
     ctx.rect(L, T, pw, ph);
     ctx.clip();
-    ctx.font = `500 ${fs}px ${MONO}`;
+    ctx.font = `600 ${fs}px ${SANS}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     const pass = (faded: boolean) => {
@@ -1173,14 +1185,14 @@ export function mountEmbedding(): void {
         ctx.fillText(glyphs[d], xy[2 * s], xy[2 * s + 1] + 0.5);
       }
       if (mistakes && v.preds) {
-        ctx.strokeStyle = p.accent;
-        ctx.lineWidth = 1.25;
+        ctx.strokeStyle = p.ink;
+        ctx.lineWidth = 1.5;
         ctx.beginPath();
         for (let s = 0; s < n; s++) {
           if (v.preds[s] === v.labels[s]) continue;
           if (focusDigit !== null && (v.labels[s] !== focusDigit) !== faded) continue;
-          ctx.moveTo(xy[2 * s] + 7.5, xy[2 * s + 1]);
-          ctx.arc(xy[2 * s], xy[2 * s + 1], 7.5, 0, Math.PI * 2);
+          ctx.moveTo(xy[2 * s] + ring, xy[2 * s + 1]);
+          ctx.arc(xy[2 * s], xy[2 * s + 1], ring, 0, Math.PI * 2);
         }
         ctx.stroke();
       }
@@ -1253,16 +1265,16 @@ export function mountEmbedding(): void {
     g.probe = probe;
     if (probe) {
       const { x, y } = probe;
-      // Halo, ink outline, then the accent: the cross reads by its shape on any class colour (UX-5).
       drawInputCross(ctx, x, y, p);
-      const text = probe.off ? 'input, off the chart' : 'input';
-      ctx.font = `600 10px ${MONO}`;
+      const text = probe.off ? 'This input, off the chart' : 'This input';
+      ctx.font = `700 13px ${SANS}`;
       const right = x + 14 + ctx.measureText(text).width < L + pw - 2;
       ctx.textAlign = right ? 'left' : 'right';
       ctx.textBaseline = 'bottom';
       const tx = right ? x + 9 : x - 9;
       const ty = y - 7 < T + 12 ? y + 19 : y - 7;
-      ctx.lineWidth = 3;
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = 5;
       ctx.strokeStyle = p.surface;
       ctx.strokeText(text, tx, ty);
       ctx.fillStyle = p.ink;
@@ -1275,12 +1287,12 @@ export function mountEmbedding(): void {
       const y = xy[2 * hover + 1];
       ctx.fillStyle = p.surface;
       ctx.beginPath();
-      ctx.arc(x, y, 8.5, 0, Math.PI * 2);
+      ctx.arc(x, y, 0.8 * fs, 0, Math.PI * 2);
       ctx.fill();
       ctx.strokeStyle = p.ink;
-      ctx.lineWidth = 1.5;
+      ctx.lineWidth = 2;
       ctx.stroke();
-      ctx.font = `700 ${fs + 1}px ${MONO}`;
+      ctx.font = `700 ${fs + 1}px ${SANS}`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillStyle = catColour(v.labels[hover]);

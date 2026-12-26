@@ -9,15 +9,15 @@ import { lossText } from './charts';
 import { markSvg } from './marks';
 
 /**
- * Decision boundary of point datasets (2-D and 3-D), mounted into #boundary in section 03: the
- * shared toggles, the plot for the current dataset, and the playground's loss read-out.
+ * Decision boundary of point datasets (2-D and 3-D), mounted into #boundary in Draw: the plot
+ * for the current dataset with its key on a white sheet, then the shared toggles and the loss read-out.
  */
 export function mountBoundary(): void {
   const root = $('boundary');
 
   // ── Toggles ──
   const toggle = (label: string, title: string, get: () => boolean, set: (v: boolean) => void) => {
-    const b = h('button', { type: 'button', class: 'bd-toggle', title, 'aria-pressed': String(get()) }, h('i', { 'aria-hidden': 'true' }), label);
+    const b = h('button', { type: 'button', class: 'btn bd-toggle', title, 'aria-pressed': String(get()) }, h('i', { 'aria-hidden': 'true' }), label);
     b.addEventListener('click', () => set(!get()));
     onBoundaryOpts(() => b.setAttribute('aria-pressed', String(get())));
     return b;
@@ -26,7 +26,7 @@ export function mountBoundary(): void {
   const discBtn = toggle('Discretise', 'Flat class regions instead of shading by confidence', () => boundaryOpts.discrete, (v) => setBoundaryOpts({ discrete: v }));
   const addBtn = toggle('Add points', 'Click the plot to add training points of the chosen class', () => boundaryOpts.adding, (v) => setBoundaryOpts({ adding: v }));
   const chips = h('div', { class: 'chips bd-classes', role: 'group', 'aria-label': 'Class of the points you add' });
-  const removeBtn = h('button', { type: 'button', class: 'btn btn-sm', hidden: true }, 'Remove my points');
+  const removeBtn = h('button', { type: 'button', class: 'btn', hidden: true }, 'Remove my points');
   removeBtn.addEventListener('click', () => {
     for (const c of store.custom.filter((e) => e.origin === 'point')) removeCustom(c.id);
   });
@@ -60,7 +60,7 @@ export function mountBoundary(): void {
   store.on('custom', syncChips);
 
   const lead = h('p', { class: 'hint bd-lead' });
-  const key = h('div', { class: 'bd-key', role: 'list', 'aria-label': 'Key' });
+  const key = h('div', { class: 'key bd-key', 'data-ground': 'paper', role: 'list', 'aria-label': 'Key' });
   let testKey: HTMLElement | null = null;
   onBoundaryOpts(() => {
     if (testKey) testKey.hidden = !boundaryOpts.showTest;
@@ -78,12 +78,10 @@ export function mountBoundary(): void {
     return { el: h('div', { class: 'kpi', title }, h('span', { class: 'label' }, label), b), b };
   };
   const mEpoch = kpi('Epoch', 'Passes through the training points so far');
-  const mTrainLoss = kpi('Train loss', 'Training loss: cross-entropy on the latest training batches, smoothed as in 05');
+  const mTrainLoss = kpi('Train loss', 'Training loss: cross-entropy on the latest training batches, smoothed as in Training');
   const mTestLoss = kpi('Test loss', 'Test loss: cross-entropy on the test points, at the latest evaluation');
-  const mTrainAcc = kpi('Train acc.', 'Training accuracy: share of the latest training batches classified correctly, smoothed as in 05');
+  const mTrainAcc = kpi('Train acc.', 'Training accuracy: share of the latest training batches classified correctly, smoothed as in Training');
   const mTestAcc = kpi('Test acc.', 'Test accuracy: share of test points classified correctly, at the latest evaluation');
-  mTestLoss.el.classList.add('is-accent');
-  mTestAcc.el.classList.add('is-accent');
   const metrics = h('div', { class: 'bd-metrics', 'aria-live': 'off' }, mEpoch.el, mTrainLoss.el, mTestLoss.el, mTrainAcc.el, mTestAcc.el);
   const pct = (v: number) => `${(100 * v).toFixed(1)}%`;
   let metricsQueued = false;
@@ -112,8 +110,8 @@ export function mountBoundary(): void {
   for (const e of ['metrics', 'status', 'model', 'data'] as const) store.on(e, syncMetrics);
 
   // ── Body: the 2-D or 3-D view ──
-  const body = h('div', { class: 'bd-body' });
-  root.append(h('div', { class: 'bd' }, lead, controls, key, body, metrics));
+  const body = h('div', { class: 'bd-body', 'data-ground': 'paper' });
+  root.append(h('div', { class: 'bd' }, body, key, controls, lead, metrics));
 
   let v2: View | null = null;
   let v3: View | null = null;
@@ -140,14 +138,14 @@ export function mountBoundary(): void {
     // Each class has a shape as well as a colour; the fill tells the split.
     const item = (...kids: (Node | string)[]) => h('span', { class: 'bd-key-item', role: 'listitem' }, ...kids);
     const neutral = { color: 'var(--muted)' };
-    testKey = item(markSvg(0, 'test', neutral), 'Test: outline');
+    testKey = item(markSvg(0, 'test', neutral), 'Test');
     testKey.hidden = !boundaryOpts.showTest;
     key.append(
       ...info.classes.map((name, k) => item(markSvg(k, 'train', { size: 13 }), name)),
-      item(markSvg(0, 'train', neutral), 'Training: filled'),
+      item(markSvg(0, 'train', neutral), 'Training'),
       testKey,
-      item(markSvg(0, 'custom', { ...neutral, size: 13 }), 'Yours: heavy outline'),
-      item(h('i', { class: 'bd-mark is-probe', 'aria-hidden': 'true' }), 'Current input'),
+      item(markSvg(0, 'custom', { ...neutral, size: 13 }), 'Yours'),
+      item(h('b', { class: 'bd-cross', 'aria-hidden': 'true' }), 'Current input'),
     );
     buildChips();
     syncChips();

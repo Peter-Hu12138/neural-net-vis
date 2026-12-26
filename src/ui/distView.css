@@ -1,16 +1,24 @@
-/* ── 08 Distributions ─────────────────────────────────── */
+/* Distributions (src/ui/distView.ts): a card with a Q–Q plot for every layer. */
+
+.dist-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 16px 28px;
+  margin-bottom: 20px;
+}
 
 .dist-controls {
   display: flex;
   flex-wrap: wrap;
-  gap: 12px 24px;
-  align-items: end;
-  margin-bottom: 16px;
+  gap: 16px 28px;
 }
 
-.dist-controls .seg button:disabled {
-  opacity: 0.32;
-  cursor: not-allowed;
+/* What the numbers belong to stands at the right end of the controls. */
+.dist-bar .synced-status {
+  flex: 1 1 300px;
+  min-width: 0;
+  margin: 0;
 }
 
 /* Short labels where the segmented controls fold into two columns. */
@@ -18,7 +26,28 @@
   display: none;
 }
 
+.dist-bar .synced-status > .hint {
+  max-width: none;
+}
+
+@media (min-width: 1100px) {
+  .dist-bar .synced-status > .hint {
+    text-align: right;
+  }
+}
+
 @media (max-width: 560px) {
+  .dist-bar .synced-status {
+    flex-basis: 100%;
+  }
+  .dist-controls,
+  .dist-controls .field {
+    width: 100%;
+  }
+  .dist-controls .seg {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
   .dist-controls .seg-long {
     display: none;
   }
@@ -28,73 +57,49 @@
 }
 
 .dist-error {
-  margin-bottom: 14px;
+  margin: 0 0 12px;
 }
 
-.dist-guide {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
-  gap: 6px var(--gap);
-  margin: 0 0 24px;
-  padding: 10px 0 12px;
-  border-top: 1px solid var(--hair);
-  border-bottom: 1px solid var(--hair);
-}
-
-.dist-guide .sub {
-  grid-column: 1 / -1;
-  margin: 0;
-}
-
-.dist-guide .hint b {
-  color: var(--ink);
-  font-weight: 600;
-}
-
+/* The number of columns: `columns` in distView.ts, so that no row ends in a hole. */
 .dist-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 252px), 1fr));
-  gap: 32px var(--gap);
+  grid-template-columns: repeat(var(--columns, 1), minmax(0, 1fr));
+  gap: 12px;
 }
 
 .dist-panel {
-  min-width: 0;
   display: grid;
-  gap: 10px;
   align-content: start;
-  border-top: 1px solid var(--ink);
-  padding-top: 8px;
+  gap: 16px;
+  min-width: 0;
+  padding: 18px;
   transition: opacity 120ms linear;
 }
 
-/* Head, plot, histogram and stats line up across a row of panels, even when a head wraps. */
+/* Head, plot, histogram and figures line up across a row of cards, even when a head wraps. */
 @supports (grid-template-rows: subgrid) {
   .dist-panel {
     grid-row: span 4;
     grid-template-rows: subgrid;
-    row-gap: 10px;
-    align-content: stretch;
+    row-gap: 16px;
   }
   .dist-panel > * {
     align-self: start;
   }
 }
 
-.dist-grid.is-busy .dist-panel {
+.dist-grid.is-busy .dist-panel > :not(.dist-head) {
   opacity: 0.45;
 }
 
 .dist-head {
   display: grid;
-  gap: 1px;
-}
-
-.dist-head .panel-title {
-  line-height: 22px;
+  gap: 3px;
 }
 
 .dist-detail {
-  font: 400 12px/1.4 var(--mono);
+  font-size: 14px;
+  line-height: 1.35;
   color: var(--muted);
 }
 
@@ -103,21 +108,16 @@
   max-width: 100%;
 }
 
-/* Stats as a two-column table of label/value pairs. */
 .dist-stats {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0 18px;
-  border-top: 1px solid var(--hair);
+  grid-template-columns: repeat(3, auto);
+  justify-content: space-between;
+  gap: 12px 10px;
 }
 
 .dist-stats > span {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 8px;
-  padding: 3px 0;
-  border-bottom: 1px solid var(--hair);
+  display: grid;
+  align-content: start;
   min-width: 0;
 }
 
@@ -126,16 +126,55 @@
 }
 
 .dist-stats .k {
-  font-size: 12px;
+  font-size: 13px;
+  line-height: 1.3;
   color: var(--muted);
-  white-space: nowrap;
 }
 
 .dist-stats b {
-  font: 500 12px/1.4 var(--mono);
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
-  color: var(--ink);
   white-space: nowrap;
+}
+
+/* The plots first, how to read them after. */
+.dist-guide {
+  display: grid;
+  gap: 18px;
+  margin-top: clamp(36px, 3.6vw, 56px);
+}
+
+.dist-guide > div {
+  display: grid;
+  gap: 20px var(--gap);
+}
+
+@media (min-width: 640px) {
+  .dist-guide > div {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1160px) {
+  .dist-guide > div {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.dist-guide p {
+  margin: 0;
+  max-width: 62ch;
+  font-size: 15px;
+  color: var(--ink-2);
+}
+
+.dist-guide b {
+  display: block;
+  font-weight: 700;
+  color: var(--ink);
 }
 
 @media (prefers-reduced-motion: reduce) {

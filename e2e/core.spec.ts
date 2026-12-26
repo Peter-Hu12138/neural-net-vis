@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 /**
- * 04 Weights, 05 Training, 06 Backpropagation and the speed control, for every kind of dataset
+ * Weights, Training, Backpropagation and the speed control, for every kind of dataset
  * (grey images, colour images, points). Screenshots land in docs/screenshots/17-core-*.png.
  */
 
@@ -108,7 +108,7 @@ const greenPixels = (page: Page) =>
     return n;
   });
 
-test('04 shows a colour network’s first-layer kernels as colour patches', async ({ page }) => {
+test('Weights: shows a colour network’s first-layer kernels as colour patches', async ({ page }) => {
   await open(page);
   await switchTo(page, 'cifar10');
   await trainUntil(page, '(window.raster.store.status?.step ?? 0) > 60');
@@ -118,10 +118,10 @@ test('04 shows a colour network’s first-layer kernels as colour patches', asyn
     'Conv 1 weights: 8 filters, each shown as a 3×3 colour patch (its 3×3×3 kernel, mid grey is zero) and as red, green and blue heatmaps',
   );
   expect(await greenPixels(page), 'colour patches are drawn').toBeGreaterThan(20);
-  await expect(page.locator('#inspector .hint').first()).toContainText('colour pattern that excites the filter most');
+  await expect(page.locator('#inspector > .hint')).toContainText('colour pattern that excites the filter most');
 
   // A patch pixel's tooltip lists its three channel weights, with true minus signs.
-  await inspCanvas(page).hover({ position: { x: 8, y: 22 } });
+  await inspCanvas(page).hover({ position: { x: 8, y: 26 } });
   await expect(page.locator('#tip')).toBeVisible();
   expect(await page.locator('#tip').textContent()).toMatch(/^Filter 1 at \(0, 0\)\nR −?\d\.\d{4} · G −?\d\.\d{4} · B −?\d\.\d{4}$/);
   await page.mouse.move(0, 0);
@@ -135,7 +135,7 @@ test('04 shows a colour network’s first-layer kernels as colour patches', asyn
   // Histogram and Q–Q work on every layer, and the stats row uses a true minus sign.
   await inspect(page, 0, 'hist', 'hist');
   await inspect(page, 0, 'qq', 'qq');
-  await expect(page.locator('.insp-stats')).toContainText('mean');
+  await expect(page.locator('.insp-stats')).toContainText('Mean');
   expect(await page.locator('.insp-stats').textContent()).not.toMatch(/-\d/);
 
   // The output layer's rows are the class names.
@@ -159,7 +159,7 @@ test('04 shows a colour network’s first-layer kernels as colour patches', asyn
   await page.locator('#weights').screenshot({ path: `${SHOTS}/17-core-inspector-cifar-dark.png`, style: SHOT_STYLE });
 });
 
-test('04 labels a point network’s weights with its input features', async ({ page }) => {
+test('Weights: labels a point network’s weights with its input features', async ({ page }) => {
   await recordCanvasText(page);
   await open(page);
   await switchTo(page, 'circle');
@@ -175,7 +175,7 @@ test('04 labels a point network’s weights with its input features', async ({ p
   // A cell's tooltip names the unit and the feature.
   let tip = '';
   for (let x = 30; x < 200 && !tip.startsWith('W['); x += 6) {
-    await inspCanvas(page).hover({ position: { x, y: 30 } });
+    await inspCanvas(page).hover({ position: { x, y: 34 } });
     tip = (await page.locator('#tip').isVisible()) ? ((await page.locator('#tip').textContent()) ?? '') : '';
   }
   expect(tip).toMatch(/^W\[u\d ← (x₁|x₂|x₁²|sin\u00a0πx₁)\] = −?\d\.\d{4}$/);
@@ -191,7 +191,7 @@ test('04 labels a point network’s weights with its input features', async ({ p
   await inspect(page, 2, 'qq', 'qq');
 });
 
-test('05 names the classes of Fashion-MNIST in the confusion matrix', async ({ page }) => {
+test('Training: names the classes of Fashion-MNIST in the confusion matrix', async ({ page }) => {
   await recordCanvasText(page);
   await open(page);
   await page.locator('#training').scrollIntoViewIfNeeded();
@@ -222,7 +222,7 @@ test('05 names the classes of Fashion-MNIST in the confusion matrix', async ({ p
   await page.locator('#training').screenshot({ path: `${SHOTS}/17-core-training-fashion.png`, style: SHOT_STYLE });
 });
 
-test('05 on a point dataset: large confusion cells and an epoch axis for long runs', async ({ page }) => {
+test('Training on a point dataset: large confusion cells and an epoch axis for long runs', async ({ page }) => {
   await recordCanvasText(page);
   await page.setViewportSize({ width: 390, height: 844 });
   await open(page);
@@ -235,7 +235,7 @@ test('05 on a point dataset: large confusion cells and an epoch axis for long ru
   await clearTexts(page);
   // A theme change redraws every canvas; use it to collect one full set of labels.
   await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'light'));
-  await expect.poll(async () => (await texts(page)).includes('epoch')).toBe(true);
+  await expect.poll(async () => (await texts(page)).includes('Epoch')).toBe(true);
   const drawn = await texts(page);
   // The epoch axis ticks are round: 0, then multiples of 1, 2 or 5 × 10ⁿ, evenly spaced.
   const ticks = ((await page.locator('#curves canvas').first().getAttribute('data-x-ticks')) ?? '').split(',').map(Number);
@@ -255,7 +255,7 @@ test('05 on a point dataset: large confusion cells and an epoch axis for long ru
   await page.locator('#training').screenshot({ path: `${SHOTS}/17-core-training-points-phone.png`, style: SHOT_STYLE });
 });
 
-test('06 steps through every stage on CIFAR-10 and on a point dataset', async ({ page }) => {
+test('Backpropagation: steps through every stage on CIFAR-10 and on a point dataset', async ({ page }) => {
   await open(page);
   for (const id of ['cifar10', 'circle']) {
     await switchTo(page, id);
@@ -312,7 +312,7 @@ test('06 steps through every stage on CIFAR-10 and on a point dataset', async ({
   await expect(page.locator('#bplab .bp-sample')).toHaveClass(/is-points/);
 });
 
-test('06 update step leaves frozen layers alone, and 04 marks them', async ({ page }) => {
+test('Backpropagation: the update step leaves frozen layers alone, and Weights marks them', async ({ page }) => {
   await open(page);
   await trainUntil(page, '(window.raster.store.status?.step ?? 0) > 10');
   await page.evaluate(() => (window as unknown as W).raster.actions.setFrozen(0, true));
@@ -373,7 +373,7 @@ test('06 update step leaves frozen layers alone, and 04 marks them', async ({ pa
   await expect(page.getByRole('button', { name: 'Apply to network' })).toBeDisabled();
 });
 
-test('06 explains a gradient that stops at a layer whose units were all off', async ({ page }) => {
+test('Backpropagation: explains a gradient that stops at a layer whose units were all off', async ({ page }) => {
   await open(page);
   // Push every Dense 3 bias far below zero: all its ReLUs are off for any input.
   await page.evaluate(() => {
@@ -467,11 +467,36 @@ test('the speed control caps the trainer and follows the dataset', async ({ page
   await expect(menu).toHaveValue('max');
   const [menuTop, playTop] = await Promise.all([menu.evaluate((e) => e.getBoundingClientRect().bottom), page.locator('#play').evaluate((e) => e.getBoundingClientRect().bottom)]);
   expect(Math.abs(menuTop - playTop), 'menu sits in the button row').toBeLessThan(16);
-  expect(await page.locator('.bar').evaluate((e) => e.getBoundingClientRect().height)).toBeLessThanOrEqual(180);
+  // The bar itself has no box here (its rows lie in the page's own flow): measure what is in it.
+  const bar = await page.locator('.bar').evaluate((e) => {
+    const r = [...e.children].map((c) => c.getBoundingClientRect()).filter((b) => b.height > 0);
+    const y = Math.min(...r.map((b) => b.top));
+    return { x: 0, y: y + scrollY, width: innerWidth, height: Math.max(...r.map((b) => b.bottom)) - y };
+  });
+  expect(bar.height).toBeGreaterThan(40);
+  expect(bar.height).toBeLessThanOrEqual(220);
   await menu.selectOption('slow');
   expect(await page.evaluate(() => (window as unknown as W).raster.store.speed)).toBe('slow');
   await expect(menu).toHaveAttribute('title', /^Slow caps training at 300 digits a second/);
   await menu.selectOption('max');
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
-  await page.locator('.bar').screenshot({ path: `${SHOTS}/17-core-bar-phone.png` });
+  await page.screenshot({ path: `${SHOTS}/17-core-bar-phone.png`, clip: bar, fullPage: true });
+});
+
+test('Network: the drawing fits its box, output column included, on phones and in the tour’s column', async ({ page }) => {
+  await open(page);
+  const canvas = page.locator('#netview .canvas-box canvas');
+  const spare = () => canvas.evaluate((c) => c.parentElement!.clientWidth - c.getBoundingClientRect().width);
+  for (const [width, set] of [[390, 'mnist'], [320, 'mnist'], [320, 'circle']] as const) {
+    await page.setViewportSize({ width, height: 844 });
+    await switchTo(page, set);
+    await canvas.scrollIntoViewIfNeeded();
+    await expect.poll(spare, `${set} at ${width} px`).toBe(0);
+  }
+  // The tour gives it 256 px: every column of tiles still ends inside.
+  await page.addStyleTag({ content: '#netview { width: 256px; }' });
+  await expect.poll(spare).toBe(0);
+  const columns = ((await canvas.getAttribute('data-columns')) ?? '').split(';').map((c) => c.split(' ').map(Number));
+  expect(columns).toHaveLength(4);
+  for (const [x, w] of columns) expect(x + w).toBeLessThanOrEqual(256);
 });

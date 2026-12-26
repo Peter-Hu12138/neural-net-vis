@@ -11,7 +11,8 @@ import { store } from '../store';
 import { layerName } from './builder';
 import { $, clear, h, int, segmented } from './dom';
 import { fitCanvas } from './draw';
-import { drawHistogram, drawQQ, fixed, num, share, sig, type HistPlot, type QQPlot } from './qq';
+import { keepFocus } from './focus';
+import { drawHistogram, drawQQ, drawUnknown, fixed, num, share, sig, type HistPlot, type QQPlot } from './qq';
 import { isCurrent, syncedSection, type Stamp } from './snapshot';
 import { onThemeChange } from './theme';
 import { hideTip, showTip } from './tip';
@@ -114,23 +115,25 @@ export function mountDistributions(): void {
 
   const controls = h('div', { class: 'dist-controls' });
   const error = h('p', { class: 'notice dist-error', hidden: true, role: 'status' });
-  /** Shown instead of the panels while the architecture in 01 is invalid (the network shown would be the last valid one). */
-  const archNote = h('p', { class: 'notice dist-arch', hidden: true, role: 'status' }, 'Fix the architecture in 01 to see its distributions.');
+  /** Shown instead of the panels while the network cannot be built (the network shown would be the last valid one). */
+  const archNote = h('p', { class: 'notice dist-arch', hidden: true, role: 'status' }, 'Fix the layers in Architecture to see their distributions.');
   /** The "flat run" paragraph of the guide depends on the kind of data. */
   const flatRun = h('span');
   const guide = h(
     'div',
     { class: 'dist-guide' },
-    h('p', { class: 'sub' }, 'How to read a Q–Q plot'),
+    h('h3', { class: 'panel-title' }, 'How to read a Q–Q plot'),
+    h('div', null,
     h(
       'p',
-      { class: 'hint' },
+      null,
       h('b', null, 'On the line. '),
       'Each point pairs a quantile of the layer’s values with the same quantile of a normal distribution. Points on the dashed line mean a normal, bell-shaped spread. The line runs through the quartiles, or follows the mean and std when the quartiles almost coincide (most values near 0).',
     ),
-    h('p', { class: 'hint' }, h('b', null, 'Ends bend away. '), 'The low end drops below the line and the high end rises above it: heavy tails, with more extreme values than a normal distribution has. The most extreme values are always plotted.'),
-    h('p', { class: 'hint' }, h('b', null, 'Flat run. '), flatRun),
-    h('p', { class: 'hint' }, h('b', null, 'Against initial weights. '), 'Points on y = x mean training has not changed the distribution. A steeper run means the weights spread out; bent ends mean a few weights grew large.'),
+    h('p', null, h('b', null, 'Ends bend away. '), 'The low end drops below the line and the high end rises above it: heavy tails, with more extreme values than a normal distribution has. The most extreme values are always plotted.'),
+    h('p', null, h('b', null, 'Flat run. '), flatRun),
+    h('p', null, h('b', null, 'Against initial weights. '), 'Points on y = x mean training has not changed the distribution. A steeper run means the weights spread out; bent ends mean a few weights grew large.'),
+    ),
   );
   const grid = h('div', { class: 'dist-grid' });
 
@@ -143,7 +146,7 @@ export function mountDistributions(): void {
   const many = () => noun(store.info, 2);
 
   const sync = syncedSection(root, () => refresh());
-  root.append(controls, sync.status, error, archNote, guide, grid);
+  root.append(h('div', { class: 'dist-bar' }, controls, sync.status), error, archNote, grid, guide);
 
   const guideText = () => {
     const info = store.info;
@@ -158,7 +161,7 @@ export function mountDistributions(): void {
 
   // ── Controls ─────────────────────────────────────────
 
-  const renderControls = () => {
+  const renderControls = () => keepFocus(controls, () => {
     clear(controls);
     const q = segmented(QUANTITIES, quantity, (v) => setQuantity(v), 'Quantity');
     labelButtons(q, QUANTITIES, 'dist-q');
@@ -171,7 +174,7 @@ export function mountDistributions(): void {
       }
     });
     controls.append(h('div', { class: 'field' }, h('span', { class: 'label' }, 'Quantity'), q), h('div', { class: 'field' }, h('span', { class: 'label' }, 'Compare with'), c));
-  };
+  });
 
   const setQuantity = (q: Quantity) => {
     if (q === quantity) return;
@@ -397,7 +400,7 @@ export function mountDistributions(): void {
     const qq = h('canvas', { role: 'img' }) as HTMLCanvasElement;
     const hist = h('canvas', { role: 'img' }) as HTMLCanvasElement;
     const stats = h('div', { class: 'dist-stats' });
-    const panelRoot = h('article', { class: 'dist-panel' }, h('header', { class: 'dist-head' }, title, detail), qq, hist, stats);
+    const panelRoot = h('article', { class: 'dist-panel', 'data-ground': 'paper' }, h('header', { class: 'dist-head' }, title, detail), qq, hist, stats);
     // Hit-test state lives in closure variables: Rollup's tree-shaking folds reads of a const
     // object literal's properties when the writes happen through another reference.
     let qqPlot: QQPlot | null = null;
@@ -455,8 +458,16 @@ export function mountDistributions(): void {
     return panel;
   };
 
+  /** As many cards side by side as fit, but rather 3 + 2 than 4 + 1. */
+  const columns = () => {
+    const n = store.net.blocks.length;
+    const fit = Math.max(1, Math.min(n, Math.floor(((grid.clientWidth || 1200) + 12) / (290 + 12))));
+    grid.style.setProperty('--columns', String(Math.ceil(n / Math.ceil(n / fit))));
+  };
+
   const syncPanels = () => {
     const n = store.net.blocks.length;
+    columns();
     if (panels.length === n) return;
     for (const p of panels) visibility.unobserve(p.root);
     clear(grid);
@@ -467,14 +478,14 @@ export function mountDistributions(): void {
     }
   };
 
-  const panelWidth = (p: Panel) => Math.max(200, Math.floor(p.root.clientWidth || 252));
+  const panelWidth = (p: Panel) => Math.max(200, Math.floor((p.root.clientWidth || 292) - 36));
 
   /** The Q–Q canvas alone (also redrawn when the hovered point changes). */
   function drawQQPart(p: Panel) {
     const m = p.model;
     if (!m) return;
     const W = panelWidth(p);
-    const qh = Math.round(Math.min(290, Math.max(230, W * 0.98)));
+    const qh = Math.round(Math.min(380, Math.max(240, W * 0.98)));
     const ctx = fitCanvas(p.qq, W, qh);
     const rect = { x: 0, y: 0, w: W, h: qh };
     const s = m.summary;
@@ -514,18 +525,19 @@ export function mountDistributions(): void {
     p.detail.textContent = m.detail;
     drawQQPart(p);
     const W = panelWidth(p);
-    const hctx = fitCanvas(p.hist, W, 52);
+    const hctx = fitCanvas(p.hist, W, 84);
     const what = `${m.title} ${QUANTITY_NAME[quantity]}`;
     const s = m.summary;
     if (!s || !m.values) {
       p.setHist(null);
+      drawUnknown(hctx, { x: 0, y: 0, w: W, h: 84 });
       clear(p.stats);
       p.qq.setAttribute('aria-label', `${what}: ${m.empty}`);
       p.hist.setAttribute('aria-label', `Histogram of ${what}: ${m.empty}`);
       return;
     }
     p.setHist(
-      drawHistogram(hctx, { x: 0, y: 2, w: W, h: 50 }, m.values, {
+      drawHistogram(hctx, { x: 0, y: 2, w: W, h: 82 }, m.values, {
         noun: NOUN[quantity],
         compare: m.compare?.values ?? null,
         compareName: 'at start',
@@ -536,7 +548,7 @@ export function mountDistributions(): void {
     const mo = s.moments;
     const ref = s.qq.reference;
     const items: StatItem[] = [
-      { k: 'n', v: m.n, wide: true },
+      { k: 'n', v: m.n, wide: m.n.includes(' ') },
       { k: 'mean', v: sig(mo.mean, 3) },
       { k: 'std', v: sig(mo.std, 3) },
       { k: 'skew', v: fixed(mo.skew, 2) },
@@ -586,7 +598,7 @@ export function mountDistributions(): void {
 
   // syncedSection already requests a refresh on these; weights mode also follows training live.
   store.on('weights', scheduleWeights);
-  /** While the architecture in 01 is invalid, say so instead of showing the last valid network's panels. */
+  /** While the network cannot be built, say so instead of showing the last valid network's panels. */
   function showArch() {
     const bad = !store.valid;
     archNote.hidden = !bad;
@@ -639,6 +651,7 @@ export function mountDistributions(): void {
   new ResizeObserver(() => {
     if (grid.clientWidth === lastWidth) return;
     lastWidth = grid.clientWidth;
+    columns();
     redraw();
   }).observe(grid);
 

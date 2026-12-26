@@ -7,7 +7,7 @@ import { Rng } from '../src/nn/rng';
 import { ENGINE_LINES, excerpt } from '../src/tour/code';
 import { bestLine, countRight, lineOf, weightsFor } from '../src/tour/line';
 import { hashOf, stepIn } from '../src/tour/route';
-import { FEW, LINE, MANY, SPIRAL, XOR_BENT, XOR_FLAT, XOR_LINE, type Scene } from '../src/tour/scenes';
+import { FEW, LINE, MANY, XOR_BENT, XOR_FLAT, XOR_LINE, type Scene } from '../src/tour/scenes';
 
 /** What a step claims must not depend on luck: every claim is checked from this many random starts. */
 const STARTS = 16;
@@ -57,11 +57,6 @@ const starts = Array.from({ length: STARTS }, (_, i) => i + 1);
 const median = (v: number[]) => v.slice().sort((a, b) => a - b)[v.length >> 1];
 
 describe('what the tour says is true from every random start', () => {
-  it('cover: the spirals come apart', () => {
-    const r = starts.map((s) => run(SPIRAL, s, [SPIRAL.rest])[0].test);
-    expect(Math.min(...r)).toBeGreaterThan(0.97);
-  }, 30_000);
-
   it('step 1: one line separates the two clouds within ten seconds', () => {
     const r = starts.map((s) => run(LINE, s, [10 * LINE.pace])[0].test);
     expect(Math.min(...r)).toBeGreaterThan(0.98);
@@ -207,9 +202,10 @@ describe('the code of a step', () => {
 });
 
 describe('the addresses of the tour', () => {
-  it('name the cover and the seven steps, and nothing else', () => {
-    expect([0, 1, 7].map(hashOf)).toEqual(['#tour', '#tour-1', '#tour-7']);
-    for (let s = 0; s <= 7; s++) expect(stepIn(hashOf(s))).toBe(s);
-    for (const other of ['', '#', '#tour-0', '#tour-8', '#tour-12', '#tourism', '#draw']) expect(stepIn(other)).toBeNull();
+  it('name the seven steps, and nothing else', () => {
+    expect([1, 7].map(hashOf)).toEqual(['#tour-1', '#tour-7']);
+    for (let s = 1; s <= 7; s++) expect(stepIn(hashOf(s))).toBe(s);
+    expect(stepIn('#tour')).toBe(1);
+    for (const other of ['', '#', '#tour-0', '#tour-8', '#tour-12', '#tourism', '#draw', '#lab']) expect(stepIn(other)).toBeNull();
   });
 });

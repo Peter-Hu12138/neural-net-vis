@@ -10,8 +10,9 @@ import { layerName } from './builder';
 import { classWord, namesAreGlyphs, shortNames } from './charts';
 import { $, clear, digitChips, h, int, selectField } from './dom';
 import { drawSample, fitCanvas, hasNegative, maxAbs, type MatrixMode } from './draw';
+import { keepFocus } from './focus';
 import { matrix } from './inspector';
-import { classColor, onThemeChange, palette } from './theme';
+import { classColor, onThemeChange, palette, SANS } from './theme';
 import './backprop.css';
 
 /** A frozen copy of one block's forward and backward tensors for a single example. */
@@ -84,9 +85,8 @@ interface Step {
   render: (el: HTMLElement) => void;
 }
 
-const MONO = '"IBM Plex Mono", ui-monospace, monospace';
 /** Feature labels carry sub- and superscripts (x₁²), which need a larger size to stay legible. */
-const labelFont = (labels?: string[]) => `500 ${labels?.some((l) => /[₁₂₃²]/.test(l)) ? 11.5 : 9.5}px ${MONO}`;
+const labelFont = (labels?: string[]) => `500 ${labels?.some((l) => /[₁₂₃²]/.test(l)) ? 13 : 11}px ${SANS}`;
 /** Width of the widest of `labels` in their label font, so cells can make room for them. */
 function labelWidth(labels?: string[]): number {
   if (!labels?.length) return 0;
@@ -184,6 +184,13 @@ const readsFeatures = (c: Ctx, bt: BT) => bt.index === 0 && c.input === 'points'
 const readsColour = (c: Ctx, bt: BT) => bt.index === 0 && c.input === 'colour';
 
 // ── Figures ───────────────────────────────────────────────────────────────
+// They stand on the pale field, where a cell of 0, which is white, shows without an outline.
+
+/** The width a figure can take, set before every step is drawn. */
+let room = 640;
+
+/** The ring around the worked example: ink where colours stand for signs, else vermilion. */
+const ring = (signed: boolean) => (signed ? palette().ink : palette().accent);
 
 const figMode = (): MatrixMode => (store.mode === 'hinton' ? 'hinton' : store.mode === 'numbers' ? 'numbers' : 'heat');
 
@@ -214,13 +221,16 @@ function maps(cap: string, data: Float32Array, s: Shape, o: { signed?: boolean; 
   const m = figMode();
   const numbers = m === 'numbers' && H * W <= 64 && C <= 16;
   const mode: MatrixMode = numbers ? 'numbers' : m === 'hinton' && H * W <= 196 ? 'hinton' : 'heat';
-  const cw = numbers ? 40 : Math.max(2, Math.min(14, Math.round((o.px ?? 84) / H)));
-  const ch = numbers ? 20 : cw;
+  const gap = room < 480 ? 6 : 10;
+  const row = o.maxRow ?? 8;
+  // A full row of maps fills the width, in whole pixels per cell.
+  const px = o.px ?? (C >= row ? Math.max(84, Math.min(140, (room + gap) / row - gap)) : 84);
+  const cw = numbers ? 44 : Math.max(2, Math.min(20, o.px ? Math.round(px / H) : Math.max(Math.round(84 / H), Math.floor(px / H))));
+  const ch = numbers ? 24 : cw;
   const mw = W * cw;
   const mh = H * ch;
-  const gap = 10;
-  const lab = C > 1 ? 13 : 0;
-  const perRow = Math.max(1, Math.min(C, o.maxRow ?? 8, Math.floor((640 + gap) / (mw + gap))));
+  const lab = C > 1 ? 16 : 0;
+  const perRow = Math.max(1, Math.min(C, row, Math.floor((room - 2 + gap) / (mw + gap))));
   const rows = Math.ceil(C / perRow);
   const canvas = document.createElement('canvas');
   canvas.setAttribute('role', 'img');
@@ -232,24 +242,21 @@ function maps(cap: string, data: Float32Array, s: Shape, o: { signed?: boolean; 
     const y = 1 + Math.floor(c / perRow) * (mh + gap + lab);
     const marked = !!o.mark && (o.mark.c === c || o.mark.c === -1);
     if (lab) {
-      ctx.font = `500 9.5px ${MONO}`;
+      ctx.font = `${o.mark && o.mark.c === c ? 700 : 500} 11px ${SANS}`;
       // A window marked in every channel (a colour patch) leaves the channel names plain.
-      ctx.fillStyle = o.mark && o.mark.c === c ? p.accent : p.muted;
+      ctx.fillStyle = o.mark && o.mark.c === c ? p.ink : p.muted;
       ctx.textBaseline = 'top';
       ctx.textAlign = 'left';
       ctx.fillText(o.chans?.[c] ?? String(c + 1), x, y);
     }
     matrix(ctx, data, c * H * W, H, W, x, y + lab, cw, ch, mode, max, signed);
-    ctx.strokeStyle = p.hair;
-    ctx.lineWidth = 1;
-    ctx.strokeRect(x - 0.5, y + lab - 0.5, mw + 1, mh + 1);
     if (o.mark && marked) {
       const mk = o.mark;
       const y0 = Math.max(0, mk.y);
       const x0 = Math.max(0, mk.x);
       const y1 = Math.min(H, mk.y + (mk.h ?? 1));
       const x1 = Math.min(W, mk.x + (mk.w ?? 1));
-      ctx.strokeStyle = p.accent;
+      ctx.strokeStyle = ring(signed);
       ctx.lineWidth = 2;
       ctx.strokeRect(x + x0 * cw - 1, y + lab + y0 * ch - 1, (x1 - x0) * cw + 2, (y1 - y0) * ch + 2);
     }
@@ -265,15 +272,9 @@ function picture(cap: string, x: Float32Array, s: Shape, px: number): HTMLElemen
   canvas.setAttribute('aria-label', `${cap.split(' · ')[0]}: the input image, ${s.h}×${s.w} pixels${s.c === 3 ? ' in colour' : ''}`);
   const ctx = fitCanvas(canvas, px + 2, Math.round((px * s.h) / s.w) + 2);
   drawSample(ctx, x, s, 1, 1, px, Math.round((px * s.h) / s.w));
-  ctx.strokeStyle = palette().hair;
-  ctx.lineWidth = 1;
-  ctx.strokeRect(0.5, 0.5, px + 1, Math.round((px * s.h) / s.w) + 1);
   canvas.classList.add('bp-pixelated');
   return figure(cap, canvas);
 }
-
-/** Width a figure can use: the page minus its margins on a phone, at most 640 px. */
-const roomForFigures = () => Math.max(260, Math.min(640, (document.documentElement.clientWidth || 1024) - 36));
 
 /** A vector. Short vectors (up to ten values) are always printed; longer ones follow the view mode. */
 function vec(cap: string, data: Float32Array, o: { labels?: string[]; signed?: boolean; max?: number; mark?: number; mark2?: number } = {}): HTMLElement {
@@ -284,12 +285,12 @@ function vec(cap: string, data: Float32Array, o: { labels?: string[]; signed?: b
   const numbers = len <= 10 || (m === 'numbers' && len <= 128);
   const mode: MatrixMode = numbers ? 'numbers' : m === 'hinton' ? 'hinton' : 'heat';
   // Printed values get cells wide enough for their labels ("sin πx₁") with a gap between them;
-  // they wrap to fit a phone screen; colour cells keep sixteen to a row.
-  const cw = numbers ? Math.max(50, labelWidth(o.labels) + 8) : 18;
-  const perRow = Math.max(1, Math.min(len, numbers ? Math.min(10, Math.floor(roomForFigures() / cw)) : 16));
+  // they wrap to fit a phone screen; colour cells take up to 32 to a row.
+  const cw = numbers ? Math.max(56, labelWidth(o.labels) + 8) : 22;
+  const perRow = Math.max(1, Math.min(len, Math.min(numbers ? 10 : 32, Math.floor((room - 2) / cw))));
   const rows = Math.ceil(len / perRow);
-  const ch = numbers ? 22 : 18;
-  const labH = 14;
+  const ch = numbers ? 28 : 22;
+  const labH = 16;
   const canvas = document.createElement('canvas');
   canvas.setAttribute('role', 'img');
   canvas.setAttribute('aria-label', `${cap.split(' · ')[0]}: ${len} values${o.labels ? ` for ${o.labels.slice(0, 12).join(', ')}${len > 12 ? ', …' : ''}` : ''}`);
@@ -304,10 +305,10 @@ function vec(cap: string, data: Float32Array, o: { labels?: string[]; signed?: b
     ctx.textBaseline = 'top';
     for (let c = 0; c < cnt; c++) {
       const i = r * perRow + c;
-      ctx.fillStyle = i === o.mark || i === o.mark2 ? p.accent : p.muted;
+      ctx.fillStyle = i === o.mark || i === o.mark2 ? p.ink : p.muted;
       ctx.fillText(o.labels?.[i] ?? String(i + 1), 1 + c * cw + cw / 2, y + ch + 3, cw - 2);
       if (i === o.mark || i === o.mark2) {
-        ctx.strokeStyle = p.accent;
+        ctx.strokeStyle = ring(signed);
         ctx.lineWidth = 2;
         ctx.strokeRect(1 + c * cw, y, cw, ch);
       }
@@ -324,37 +325,37 @@ function mat(cap: string, data: Float32Array, rows: number, cols: number, o: { m
   const p = palette();
   const canvas = document.createElement('canvas');
   const measureCtx = canvas.getContext('2d')!;
-  measureCtx.font = `500 9.5px ${MONO}`;
+  measureCtx.font = `500 11px ${SANS}`;
   const widest = (ls?: string[]) => (ls ? Math.ceil(ls.reduce((w, l) => Math.max(w, measureCtx.measureText(l).width), 0)) : 0);
-  let cw = numbers ? 44 : Math.max(1, Math.min(18, Math.floor(640 / cols)));
+  let cw = numbers ? 44 : Math.max(1, Math.min(22, Math.floor((room - 40) / cols)));
   // Column labels are drawn in their own (larger) font: make room for them, with a gap.
   if (o.colLabels) cw = Math.max(cw, Math.min(64, labelWidth(o.colLabels) + 8));
-  const ch = numbers ? 20 : Math.max(2, Math.min(18, Math.floor(180 / rows), Math.max(cw, 3)));
+  const ch = numbers ? 24 : Math.max(2, Math.min(22, Math.floor(220 / rows), Math.max(cw, 3)));
   const mode: MatrixMode = numbers ? 'numbers' : m === 'hinton' && cw >= 4 ? 'hinton' : 'heat';
   const left = Math.max(26, widest(o.rowLabels) + 8);
-  const top = o.colLabels ? 16 : 0;
+  const top = o.colLabels ? 18 : 0;
   canvas.setAttribute('role', 'img');
   canvas.setAttribute('aria-label', `${cap.split(' · ')[0]}: a ${rows}×${cols} matrix${o.rowLabels ? `, rows ${o.rowLabels.slice(0, 10).join(', ')}` : ''}${o.colLabels ? `, columns ${o.colLabels.join(', ')}` : ''}`);
   const ctx = fitCanvas(canvas, left + cols * cw + 2, top + rows * ch + 2);
   matrix(ctx, data, 0, rows, cols, left, top + 1, cw, ch, mode, max, true);
-  ctx.font = `500 9.5px ${MONO}`;
+  ctx.font = `500 11px ${SANS}`;
   ctx.textAlign = 'right';
   ctx.textBaseline = 'middle';
-  const stepR = Math.max(1, Math.ceil(11 / ch));
+  const stepR = Math.max(1, Math.ceil(13 / ch));
   for (let r = 0; r < rows; r += stepR) {
-    ctx.fillStyle = r === o.markRow ? p.accent : p.muted;
+    ctx.fillStyle = r === o.markRow ? p.ink : p.muted;
     ctx.fillText(o.rowLabels?.[r] ?? String(r + 1), left - 4, top + 1 + r * ch + ch / 2);
   }
   if (o.colLabels) {
     ctx.textAlign = 'center';
     ctx.font = labelFont(o.colLabels);
     for (let c = 0; c < cols; c++) {
-      ctx.fillStyle = c === o.markCol ? p.accent : p.muted;
-      ctx.fillText(o.colLabels[c], left + c * cw + cw / 2, 7);
+      ctx.fillStyle = c === o.markCol ? p.ink : p.muted;
+      ctx.fillText(o.colLabels[c], left + c * cw + cw / 2, 8);
     }
   }
   if (o.markRow !== undefined) {
-    ctx.strokeStyle = p.accent;
+    ctx.strokeStyle = p.ink;
     ctx.lineWidth = 1.5;
     ctx.strokeRect(left - 0.5, top + 1 + o.markRow * ch - 0.5, cols * cw + 1, ch + 1);
     if (o.markCol !== undefined) {
@@ -371,35 +372,35 @@ function kernels(cap: string, W: Float32Array, F: number, C: number, k: number, 
   const max = maxAbs(W) || 1;
   const m = figMode();
   const mode: MatrixMode = m === 'hinton' ? 'hinton' : 'heat';
-  const cell = Math.max(2, Math.min(10, Math.floor(460 / (C * k))));
+  const cell = Math.max(2, Math.min(12, Math.floor((Math.min(room, 560) - 24 - 4 * C) / (C * k))));
   const kw = k * cell;
   const gap = 4;
   const left = 22;
-  const top = chans ? 14 : 0;
+  const top = chans ? 16 : 0;
   const canvas = document.createElement('canvas');
   canvas.setAttribute('role', 'img');
   canvas.setAttribute('aria-label', `${cap.split(' · ')[0]}: ${F} filters by ${C} input channel${C > 1 ? 's' : ''}${chans ? ` (${chans.join(', ')})` : ''}, ${k}×${k} each`);
   const ctx = fitCanvas(canvas, left + C * (kw + gap), top + F * (kw + gap) + 2);
   const p = palette();
-  ctx.font = `500 9.5px ${MONO}`;
+  ctx.font = `500 11px ${SANS}`;
   ctx.textBaseline = 'middle';
   if (chans) {
     ctx.textAlign = 'center';
     for (let c = 0; c < C; c++) {
-      ctx.fillStyle = c === markC ? p.accent : p.muted;
+      ctx.fillStyle = c === markC ? p.ink : p.muted;
       ctx.fillText(chans[c], left + c * (kw + gap) + kw / 2, 6);
     }
   }
   ctx.textAlign = 'right';
   for (let f = 0; f < F; f++) {
     const y = top + 1 + f * (kw + gap);
-    ctx.fillStyle = f === markF ? p.accent : p.muted;
+    ctx.fillStyle = f === markF ? p.ink : p.muted;
     ctx.fillText(String(f + 1), left - 5, y + kw / 2);
     for (let c = 0; c < C; c++) {
       const x = left + c * (kw + gap);
       matrix(ctx, W, (f * C + c) * k * k, k, k, x, y, cell, cell, mode, max, true);
       if (f === markF && (markC === undefined || c === markC)) {
-        ctx.strokeStyle = p.accent;
+        ctx.strokeStyle = p.ink;
         ctx.lineWidth = 2;
         ctx.strokeRect(x - 1, y - 1, kw + 2, kw + 2);
       }
@@ -425,7 +426,7 @@ function row(...els: HTMLElement[]): HTMLElement {
   return h('div', { class: 'tensors' }, ...els);
 }
 
-/** The frozen-layer note for a step: ink rule, not the accent (frozen is a setting, not an alarm). */
+/** The frozen-layer note for a step. */
 function frozenNote(...parts: (string | Node)[]): HTMLElement {
   return h('p', { class: 'bp-frozen' }, ...parts);
 }
@@ -636,7 +637,7 @@ function renderInput(el: HTMLElement, t: Trace): void {
       h(
         'p',
         { class: 'bp-text' },
-        `The point ${where} enters as ${F} number${F === 1 ? '' : 's'}, one per input feature chosen under Input features above.${extra} The training target is ${target}.`,
+        `The point ${where} enters as ${F} number${F === 1 ? '' : 's'}, one per input feature chosen in Architecture.${extra} The training target is ${target}.`,
       ),
       formula(`x = (${c.feats.join(', ')})`, false),
       row(vec(`x · ${F} input feature${F === 1 ? '' : 's'}`, t.x, { labels: c.feats, signed: true })),
@@ -1179,7 +1180,7 @@ function renderUpdate(el: HTMLElement, t: Trace, ui: { eta: number; onEta: (v: n
     lines.push(`  ${b.name.padEnd(nameW)}${ns(gw, 4, 10)}${ns(norm(b.gb), 4, 10)}${ns(step, 4, 10)}${frozen[b.index] ? '   frozen, not updated' : ''}`);
   }
   const before = h('div', { class: 'kpi' }, h('span', { class: 'label' }, 'Loss before'), h('b', null, n(t.loss, 4)), h('span', { class: 'hint' }, `p[${t.label}] = ${n(t.probs[t.label], 3)}`));
-  const afterEl = h('div', { class: 'kpi is-accent' }, h('span', { class: 'label' }, 'Loss after'), h('b', null, n(lossAfter, 4)), h('span', { class: 'hint' }, `p[${t.label}] = ${n(after[t.label], 3)}`));
+  const afterEl = h('div', { class: 'kpi' }, h('span', { class: 'label' }, 'Loss after'), h('b', null, n(lossAfter, 4)), h('span', { class: 'hint' }, `p[${t.label}] = ${n(after[t.label], 3)}`));
   const allFrozen = frozen.every(Boolean);
   const applyBtn = h('button', { type: 'button', class: 'btn btn-solid', onclick: ui.apply, disabled: allFrozen }, 'Apply to network');
   const frozenNames = t.blocks.filter((b) => frozen[b.index]).map((b) => b.name);
@@ -1198,7 +1199,7 @@ function renderUpdate(el: HTMLElement, t: Trace, ui: { eta: number; onEta: (v: n
       frozenNote(
         h('b', null, `Frozen: training leaves ${allFrozen ? 'every layer' : frozenNames.join(', ')} alone.`),
         allFrozen
-          ? ' Nothing would change, so there is nothing to apply. Unfreeze a layer in 01 Architecture to train it.'
+          ? ' Nothing would change, so there is nothing to apply. Unfreeze a layer in Architecture to train it.'
           : ` ${frozenNames.length > 1 ? 'Their' : 'Its'} gradients were worked out above, but this step leaves ${frozenNames.length > 1 ? 'their' : 'its'} weights as they are: ΔW = 0.${frozenBelowTrainable ? ` That is how transfer learning keeps what a pretrained layer learned while the layers above it adapt to the new ${c.what === 'digit' ? 'data' : 'classes'}.` : ''}`,
       ),
     );
@@ -1250,6 +1251,9 @@ function nextWeights(t: Trace, eta: number): Float32Array[] {
 
 // ── Side panel: the example ───────────────────────────────────────────────
 
+/** Side of its picture: four pixels for each of a digit's 28. */
+const SAMPLE = 112;
+
 /** A point dataset's example: the test points in their class colours, the current point marked. */
 function paintPoint(canvas: HTMLCanvasElement, coords: Float32Array | null, px: number): void {
   const p = palette();
@@ -1261,30 +1265,23 @@ function paintPoint(canvas: HTMLCanvasElement, coords: Float32Array | null, px: 
   const sy = (v: number) => px - ((v + 1.1) / 2.2) * px;
   if (d && store.data) {
     const ys = store.data.testY;
-    ctx.globalAlpha = 0.55;
+    ctx.globalAlpha = 0.7;
     for (let i = 0; i < ys.length; i++) {
       ctx.fillStyle = classColor(ys[i]);
       ctx.fillRect(sx(d.testCoords[i * d.dims]) - 1, sy(d.testCoords[i * d.dims + 1]) - 1, 2, 2);
     }
     ctx.globalAlpha = 1;
   }
-  if (coords) {
-    const x = sx(coords[0]);
-    const y = sy(coords[1]);
-    ctx.strokeStyle = p.surface;
-    ctx.lineWidth = 4;
-    ctx.beginPath();
-    ctx.arc(x, y, 5, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.strokeStyle = p.accent;
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.arc(x, y, 5, 0, Math.PI * 2);
-    ctx.stroke();
-  }
-  ctx.strokeStyle = p.hair;
-  ctx.lineWidth = 1;
-  ctx.strokeRect(0.5, 0.5, px - 1, px - 1);
+  if (!coords) return;
+  // The current input: a ring in ink, clear of the points around it.
+  ctx.beginPath();
+  ctx.arc(sx(coords[0]), sy(coords[1]), 6, 0, Math.PI * 2);
+  ctx.strokeStyle = p.surface;
+  ctx.lineWidth = 6;
+  ctx.stroke();
+  ctx.strokeStyle = p.ink;
+  ctx.lineWidth = 3;
+  ctx.stroke();
 }
 
 // ── Mount ─────────────────────────────────────────────────────────────────
@@ -1292,17 +1289,17 @@ function paintPoint(canvas: HTMLCanvasElement, coords: Float32Array | null, px: 
 export function mountBackprop(): void {
   const root = $('bplab');
   const sampleCanvas = h('canvas', { role: 'img', 'aria-label': 'The example' }) as HTMLCanvasElement;
-  const sampleCap = h('div', { class: 'hint' });
-  const sampleBox = h('div', { class: 'bp-sample' }, sampleCanvas, sampleCap);
+  const sampleCap = h('p', { class: 'hint' });
   const targetHead = h('p', { class: 'sub' }, 'Target digit y');
   const targetWrap = h('div');
   const snapNote = h('p', { class: 'hint' });
   const refresh = h('button', { type: 'button', class: 'btn btn-sm' }, 'Use current weights');
+  const sampleBox = h('div', { class: 'bp-sample' }, h('div', { 'data-ground': 'paper' }, sampleCanvas), h('div', { class: 'bp-about' }, sampleCap, snapNote, refresh));
   const prev = h('button', { type: 'button', class: 'btn' }, '← Prev');
   const next = h('button', { type: 'button', class: 'btn btn-solid' }, 'Next →');
   const restart = h('button', { type: 'button', class: 'btn' }, 'Restart');
   const list = h('ol', { class: 'steps', 'aria-label': 'Steps' });
-  const main = h('div', { class: 'bp-main', 'aria-live': 'polite' });
+  const main = h('div', { class: 'bp-main', 'data-ground': 'pale', 'aria-live': 'polite' });
 
   root.append(
     h(
@@ -1310,10 +1307,9 @@ export function mountBackprop(): void {
       { class: 'bp' },
       h(
         'div',
-        { class: 'bp-side' },
+        { class: 'bp-side', 'data-ground': 'ink' },
         h('div', null, h('p', { class: 'sub' }, 'Example'), sampleBox),
         h('div', null, targetHead, targetWrap),
-        h('div', null, snapNote, refresh),
         h('div', { class: 'bp-nav' }, prev, next, restart),
         list,
       ),
@@ -1371,26 +1367,26 @@ export function mountBackprop(): void {
     renderStep();
   };
 
-  const renderSide = () => {
+  const renderSide = () => keepFocus(root.querySelector('.bp-side')!, () => {
     const probe = store.probe;
     const info = store.info;
     const c = trace?.ctx;
     const pts = info.kind === 'points';
     sampleBox.classList.toggle('is-points', pts);
-    if (pts) paintPoint(sampleCanvas, trace?.ctx.coords ?? null, 96);
+    if (pts) paintPoint(sampleCanvas, trace?.ctx.coords ?? null, SAMPLE);
     else {
       const shape = store.input;
       const x = trace && trace.x.length === shape.c * shape.h * shape.w ? trace.x : new Float32Array(shape.c * shape.h * shape.w);
-      const ctx = fitCanvas(sampleCanvas, 64, 64);
-      drawSample(ctx, x, shape, 0, 0, 64, 64);
+      const ctx = fitCanvas(sampleCanvas, SAMPLE, SAMPLE);
+      drawSample(ctx, x, shape, 0, 0, SAMPLE, SAMPLE);
     }
     const flat3d = pts && info.dims === 3;
     sampleCanvas.setAttribute('aria-label', trace ? `The example: ${probe?.caption ?? noun(info)}${pts ? `, marked among the test points${flat3d ? ' seen along x₃' : ''}` : ''}` : 'No example yet');
     sampleCap.textContent = probe
       ? `${probe.caption}${flat3d && trace ? '. The map looks along x₃, so x₁ and x₂ are its axes.' : ''}`
       : pts
-        ? 'Pick a point in 03 or 07 Data.'
-        : `Pick ${info.id === 'mnist' ? 'a digit' : 'an image'} in 02 Network or 07 Data${info.id === 'mnist' ? ', or draw one' : ''}.`;
+        ? 'Pick a point on the decision boundary or in Data.'
+        : `Pick ${info.id === 'mnist' ? 'a digit' : 'an image'} in Network or Data${info.id === 'mnist' ? ', or draw one' : ''}.`;
     const what = classWord(info);
     targetHead.textContent = `Target ${what} y`;
     clear(targetWrap);
@@ -1410,7 +1406,7 @@ export function mountBackprop(): void {
     if (trace && c && hasName(c, trace.label)) targetWrap.append(h('p', { class: 'hint bp-target-name' }, `y = ${trace.label}: ${c.names[trace.label]}`));
     if (probe && probe.label === null && target === null) {
       const src = probe.key === 'draw' ? 'Your drawing' : probe.key === 'photo' ? 'Your photo' : pts ? 'This point' : 'This input';
-      targetWrap.append(h('p', { class: 'hint', style: { marginTop: '6px' } }, `${src} has no label, so the prediction is used. Pick the ${what} you meant.`));
+      targetWrap.append(h('p', { class: 'hint bp-target-name' }, `${src} has no label, so the prediction is used. Pick the ${what} you meant.`));
     }
     updateSnap();
     clear(list);
@@ -1425,13 +1421,13 @@ export function mountBackprop(): void {
       const b = h(
         'button',
         { type: 'button' },
-        h('span', { class: 'step-n' }, String(i + 1).padStart(2, '0')),
-        h('span', null, s.title, frozenStep ? h('span', { class: 'bp-step-tag' }, 'frozen') : null),
+        h('span', { class: 'step-n' }, String(i + 1)),
+        h('span', null, s.title, frozenStep ? h('span', { class: 'tag bp-step-tag' }, 'frozen') : null),
       );
       b.addEventListener('click', () => go(i));
       list.append(h('li', { class: i === cur ? 'is-current' : i < cur ? 'is-done' : 'is-todo', 'aria-current': i === cur ? 'step' : undefined }, b));
     });
-  };
+  });
 
   const updateSnap = () => {
     if (!trace) {
@@ -1448,7 +1444,14 @@ export function mountBackprop(): void {
     refresh.disabled = !stale;
   };
 
-  const renderStep = () => {
+  /** What is left of the field for a figure. */
+  const roomNow = () => {
+    const cs = getComputedStyle(main);
+    return Math.max(260, Math.min(1080, main.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)));
+  };
+
+  const renderStep = () => keepFocus(main, () => {
+    room = roomNow();
     clear(main);
     const s = steps[cur];
     if (!s || !trace) {
@@ -1460,8 +1463,8 @@ export function mountBackprop(): void {
       h(
         'div',
         { class: 'bp-title' },
-        h('span', { class: 'mono', style: { color: 'var(--muted)' } }, `${String(cur + 1).padStart(2, '0')} / ${steps.length}`),
-        h('h3', null, s.title),
+        h('span', { class: 'bp-count' }, `Step ${cur + 1} of ${steps.length}`),
+        h('h3', { class: 'part-title' }, s.title),
         h('span', { class: `dir${back ? ' is-back' : ''}` }, s.dir === 'fwd' ? 'Forward →' : s.dir === 'back' ? '← Backward' : 'Update'),
       ),
     );
@@ -1477,14 +1480,15 @@ export function mountBackprop(): void {
       else li.removeAttribute('aria-current');
     });
     if (visible) setHighlight({ block: s.block, dir: s.dir });
-  };
+  });
 
   const go = (i: number) => {
     cur = Math.max(0, Math.min(steps.length - 1, i));
     if (steps[cur]?.dir !== 'update') applied = '';
     renderStep();
     const li = list.querySelectorAll('li:not(.phase)')[cur] as HTMLElement | undefined;
-    li?.scrollIntoView({ block: 'nearest' });
+    // On a phone the list scrolls by itself; the page stays where it is.
+    if (li) list.scrollTop = Math.max(li.offsetTop + li.offsetHeight + 40 - list.clientHeight, Math.min(list.scrollTop, li.offsetTop - 40));
   };
   prev.addEventListener('click', () => go(cur - 1));
   next.addEventListener('click', () => go(cur + 1));
@@ -1538,4 +1542,7 @@ export function mountBackprop(): void {
     renderSide();
     renderStep();
   });
+  new ResizeObserver(() => {
+    if (main.clientWidth && roomNow() !== room) renderStep();
+  }).observe(main);
 }

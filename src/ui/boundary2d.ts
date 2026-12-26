@@ -9,16 +9,16 @@ import { h } from './dom';
 import { fitCanvas } from './draw';
 import { axisName, boundarySegments, paintRegions, refineProbs, resolutionFor, ticks, type RGB } from './boundaryMath';
 import { drawMarks, type MarkKind } from './marks';
-import { onThemeChange, palette } from './theme';
+import { onThemeChange, palette, SANS } from './theme';
 import { hideTip, showTip } from './tip';
 
 /**
- * Section 03 for point datasets, 2-D part: the predicted class over the plane with the decision
+ * Decision boundary, 2-D part: the predicted class over the plane with the decision
  * boundary drawn on top. The plane renderer here (PlaneCanvas) also draws the slice map of the
- * 3-D view, and the sliced evaluation (Live, GridJob) serves sections 02 and 07 too.
+ * 3-D view, and the sliced evaluation (Live, GridJob) serves the network view and the data panel too.
  */
 
-// ── Shared view options (toggles above the plot) ─────────────────────────
+// ── Shared view options (toggles below the plot) ─────────────────────────
 
 export const boundaryOpts = {
   showTest: true,
@@ -28,7 +28,9 @@ export const boundaryOpts = {
   /** A straight line to compare with, drawn dashed: a·x₁ + b·x₂ + c = 0. */
   guide: null as { a: number; b: number; c: number } | null,
   /** Widest the 2-D plot gets, in CSS pixels. */
-  widest: 560,
+  widest: 1000,
+  /** The plane fills its box from edge to edge, without scales around it (the tour's stage). */
+  full: false,
 };
 const optListeners = new Set<() => void>();
 export function setBoundaryOpts(patch: Partial<typeof boundaryOpts>): void {
@@ -466,13 +468,13 @@ export function dotCustom(ctx: CanvasRenderingContext2D, x: number, y: number, r
   ctx.stroke();
 }
 
-/** The current input: an accent cross with a surface halo. */
-export function probeCross(ctx: CanvasRenderingContext2D, x: number, y: number, size: number, accent: string, surface: string, faint = false): void {
-  probeCrosses(ctx, [x, y], size, accent, surface, faint);
+/** The current input: a black cross with a halo of paper. */
+export function probeCross(ctx: CanvasRenderingContext2D, x: number, y: number, size: number, ink: string, surface: string, faint = false): void {
+  probeCrosses(ctx, [x, y], size, ink, surface, faint);
 }
 
-/** Several current-input crosses (one per map) in one path: a surface halo under an accent cross. */
-export function probeCrosses(ctx: CanvasRenderingContext2D, xy: ArrayLike<number>, size: number, accent: string, surface: string, faint = false): void {
+/** Several current-input crosses (one per map) in one path. */
+export function probeCrosses(ctx: CanvasRenderingContext2D, xy: ArrayLike<number>, size: number, ink: string, surface: string, faint = false): void {
   if (xy.length < 2) return;
   ctx.lineCap = 'round';
   ctx.beginPath();
@@ -489,7 +491,7 @@ export function probeCrosses(ctx: CanvasRenderingContext2D, xy: ArrayLike<number
   ctx.lineWidth = Math.max(3.8, 5.5 * s);
   ctx.globalAlpha = faint ? 0.6 : 1;
   ctx.stroke();
-  ctx.strokeStyle = accent;
+  ctx.strokeStyle = ink;
   ctx.lineWidth = Math.max(1.8, 2.4 * s);
   ctx.stroke();
   ctx.globalAlpha = 1;
@@ -530,7 +532,7 @@ export function regionCanvas(field: PlaneField, discrete: boolean, target?: HTML
   const cx = c.getContext('2d')!;
   const img = cx.createImageData(field.res, field.res);
   const p = palette().rgb;
-  paintRegions(img.data, field.probs, field.classes, p.cat as RGB[], p.surface as RGB, discrete);
+  paintRegions(img.data, field.probs, field.classes, p.field as RGB[], p.surface as RGB, discrete);
   cx.putImageData(img, 0, 0);
   return c;
 }
@@ -555,43 +557,70 @@ export function drawField(ctx: CanvasRenderingContext2D, field: PlaneField, rect
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
   ctx.strokeStyle = p.ink;
-  ctx.lineWidth = rect.w > 300 ? 2.2 : 1.8;
+  ctx.lineWidth = rect.w > 600 ? 3.5 : rect.w > 300 ? 2.2 : 1.8;
   ctx.stroke();
   ctx.lineCap = 'butt';
+}
+
+/** The two axes through the origin, from edge to edge of a canvas w × h, for a plane that fills it. */
+export function drawCross(ctx: CanvasRenderingContext2D, rect: Rect, r: number, w: number, h: number, axes: [number, number] = [0, 1]): void {
+  const p = palette();
+  const unit = rect.w / (2 * r);
+  const [x0, y0] = [rect.x + rect.w / 2, rect.y + rect.h / 2].map((v) => Math.round(v) - 0.5);
+  ctx.save();
+  ctx.fillStyle = p.ink;
+  ctx.globalAlpha = 0.5;
+  ctx.fillRect(0, y0, w, 1);
+  ctx.fillRect(x0, 0, 1, h);
+  for (const t of [-1, 1]) {
+    ctx.fillRect(Math.round(x0 + t * unit), y0 - 5, 1, 11);
+    ctx.fillRect(x0 - 5, Math.round(y0 - t * unit), 11, 1);
+  }
+  ctx.globalAlpha = 1;
+  ctx.font = `600 13px ${SANS}`;
+  ctx.textBaseline = 'top';
+  ctx.textAlign = 'center';
+  for (const t of [-1, 1]) if (x0 + unit < w - 24) ctx.fillText(t < 0 ? '−1' : '1', x0 + t * unit, y0 + 9);
+  ctx.textAlign = 'right';
+  ctx.fillText(axisName(axes[0]), w - 12, y0 + 9);
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  for (const t of [-1, 1]) if (y0 - unit > 24) ctx.fillText(t < 0 ? '−1' : '1', x0 + 10, y0 - t * unit);
+  ctx.textBaseline = 'top';
+  ctx.fillText(axisName(axes[1]), x0 + 10, 12);
+  ctx.restore();
 }
 
 /** Ticks and axis names around a square plot of [−r, r]². */
 export function drawAxes(ctx: CanvasRenderingContext2D, rect: Rect, r: number, axes: [number, number], small = false): void {
   const p = palette();
-  ctx.strokeStyle = p.ink;
-  ctx.lineWidth = 1.5;
-  ctx.strokeRect(rect.x - 0.75, rect.y - 0.75, rect.w + 1.5, rect.h + 1.5);
-  const ts = ticks(r, small || rect.w < 260 ? 1 : 0.5);
-  ctx.font = `400 ${small ? 9.5 : 10}px "IBM Plex Mono", ui-monospace, monospace`;
-  ctx.fillStyle = p.muted;
+  const ts = ticks(r, 1);
+  const name = small ? 13 : 14;
+  ctx.font = `500 11px ${SANS}`;
   ctx.textBaseline = 'top';
   ctx.textAlign = 'center';
   for (const t of ts) {
     const x = rect.x + ((t + r) / (2 * r)) * rect.w;
     ctx.fillStyle = p.ink;
-    ctx.fillRect(Math.round(x) - 0.5, rect.y + rect.h + 1, 1, 4);
+    ctx.fillRect(Math.round(x) - 0.5, rect.y + rect.h, 1, 4);
     ctx.fillStyle = p.muted;
-    ctx.fillText(fixed(t, 1), x, rect.y + rect.h + 7);
+    // The name of the axis stands at its end, in line with the numbers.
+    if (x < rect.x + rect.w - 24) ctx.fillText(fixed(t, 0), x, rect.y + rect.h + 7);
   }
   ctx.textAlign = 'right';
   ctx.textBaseline = 'middle';
   for (const t of ts) {
     const y = rect.y + ((r - t) / (2 * r)) * rect.h;
     ctx.fillStyle = p.ink;
-    ctx.fillRect(rect.x - 5, Math.round(y) - 0.5, 4, 1);
+    ctx.fillRect(rect.x - 4, Math.round(y) - 0.5, 4, 1);
     ctx.fillStyle = p.muted;
-    ctx.fillText(fixed(t, 1), rect.x - 7, y);
+    ctx.fillText(fixed(t, 0), rect.x - 6, y);
   }
   ctx.fillStyle = p.ink;
-  ctx.font = `700 ${small ? 11 : 12.5}px Archivo, "Helvetica Neue", Arial, sans-serif`;
+  ctx.font = `700 ${name}px ${SANS}`;
   ctx.textAlign = 'right';
   ctx.textBaseline = 'top';
-  ctx.fillText(axisName(axes[0]), rect.x + rect.w, rect.y + rect.h + (small ? 18 : 20));
+  ctx.fillText(axisName(axes[0]), rect.x + rect.w, rect.y + rect.h + 5);
   ctx.textAlign = 'left';
   ctx.textBaseline = 'bottom';
   ctx.fillText(axisName(axes[1]), rect.x, rect.y - 4);
@@ -609,9 +638,9 @@ export interface PlaneHost {
   probsAt(coords: Float32Array): ArrayLike<number> | null;
 }
 
-/** Margins around the plot inside the canvas, for ticks and axis names. */
-const PAD = { l: 38, r: 10, t: 22, b: 38 };
-const PAD_SMALL = { l: 34, r: 8, t: 20, b: 34 };
+/** Margins around the plot inside the canvas, for ticks and axis names (boundary.css knows the sides). */
+const PAD = { l: 20, r: 20, t: 22, b: 26 };
+const PAD_SMALL = { l: 20, r: 0, t: 20, b: 24 };
 
 let hintId = 0;
 
@@ -671,14 +700,18 @@ export class PlaneCanvas {
     c.addEventListener('keydown', (e) => this.key(e));
   }
 
-  /** Lays the canvas out `size` CSS pixels wide (square plot) and draws everything. */
-  draw(size: number): void {
+  /**
+   * Lays the canvas out `size` CSS pixels wide (square plot) and draws everything. With `height`, the
+   * plane covers all of size × height: `rect` is then the square around the canvas's middle that the
+   * field belongs to, and reaches beyond its shorter side.
+   */
+  draw(size: number, height = 0): void {
     const pad = this.small ? PAD_SMALL : PAD;
-    const side = Math.max(120, Math.floor(size - pad.l - pad.r));
-    const W = side + pad.l + pad.r;
-    const H = side + pad.t + pad.b;
+    const side = height ? Math.max(size, height) : Math.max(120, Math.floor(size - pad.l - pad.r));
+    const W = height ? size : side + pad.l + pad.r;
+    const H = height || side + pad.t + pad.b;
     const ctx = fitCanvas(this.canvas, W, H);
-    this.rect = { x: pad.l, y: pad.t, w: side, h: side };
+    this.rect = height ? { x: (W - side) / 2, y: (H - side) / 2, w: side, h: side } : { x: pad.l, y: pad.t, w: side, h: side };
     const field = this.host.field();
     const p = palette();
     const rect = this.rect;
@@ -702,20 +735,22 @@ export class PlaneCanvas {
     }
     // Points: a shape per class, filled for training, outlined for test.
     this.markers = this.host.markers();
-    const rad = Math.max(2.6, Math.min(4.2, side / 135));
+    const rad = Math.max(2.6, Math.min(height ? 6 : 4.2, side / (height ? 110 * r : 135)));
     const X = (u: number) => rect.x + ((u + r) / (2 * r)) * rect.w;
     const Y = (v: number) => rect.y + ((r - v) / (2 * r)) * rect.h;
     ctx.save();
     ctx.beginPath();
-    ctx.rect(rect.x - 6, rect.y - 6, rect.w + 12, rect.h + 12);
+    if (height) ctx.rect(0, 0, W, H);
+    else ctx.rect(rect.x - 6, rect.y - 6, rect.w + 12, rect.h + 12);
     ctx.clip();
+    if (height) drawCross(ctx, rect, r, W, H);
     drawMarkers(ctx, this.markers, X, Y, rad);
     if (boundaryOpts.guide) guideLine(ctx, boundaryOpts.guide, r, X, Y, p.ink, p.surface);
     const pr = this.host.probe();
     this.canvas.dataset.probeOn = pr ? (pr.on ? '1' : '0') : '';
-    if (pr) probeCross(ctx, X(pr.u), Y(pr.v), this.small ? 5 : 6.5, p.accent, p.surface, !pr.on);
+    if (pr) probeCross(ctx, X(pr.u), Y(pr.v), this.small ? 5 : 6.5, p.ink, p.surface, !pr.on);
     ctx.restore();
-    drawAxes(ctx, rect, r, field?.axes ?? [0, 1], this.small);
+    if (!height) drawAxes(ctx, rect, r, field?.axes ?? [0, 1], this.small);
   }
 
   private at(e: MouseEvent): { u: number; v: number; coords: Float32Array; hit: PointRef | null } | null {
@@ -849,9 +884,14 @@ export function create2D(): View {
   const el = h('div', { class: 'bd-2d' }, box, note, plane.keysHint);
 
   const nextRes = () => cost.res(store.running ? BUDGET_2D.running : BUDGET_2D.paused, 2);
+  /** How much further the plane reaches along the longer side of its box than the data does. */
+  const reach = () => {
+    const { clientWidth: w, clientHeight: h } = box;
+    return boundaryOpts.full && w && h ? Math.max(w, h) / Math.min(w, h) : 1;
+  };
   const start = (d: Data) => {
     ev.sync();
-    job = new PlaneJob(ev.ev, 2, [0, 1], [], pointDomain(d), nextRes());
+    job = new PlaneJob(ev.ev, 2, [0, 1], [], pointDomain(d) * reach(), nextRes());
   };
 
   const render = (evaluate: boolean, draw: boolean): boolean => {
@@ -862,7 +902,8 @@ export function create2D(): View {
     }
     const t0 = performance.now();
     if (job && !ev.current) job = null; // made for a network that is gone
-    if ((evaluate || (!field && !job)) && !job) {
+    const off = !!field && Math.abs(field.r - pointDomain(d) * reach()) > 1e-3; // its box has another shape now
+    if ((evaluate || off || (!field && !job)) && !job) {
       start(d);
       passMs = 0;
     }
@@ -880,8 +921,10 @@ export function create2D(): View {
       }
     }
     if (draw || fresh) {
-      const w = Math.min(boundaryOpts.widest, box.clientWidth || 560);
-      plane.draw(w);
+      // Up to the last fraction of a pixel, or the ground would show at the edge.
+      const b = box.getBoundingClientRect();
+      if (boundaryOpts.full && b.height) plane.draw(Math.ceil(b.width), Math.ceil(b.height));
+      else plane.draw(Math.min(boundaryOpts.widest, box.clientWidth || 480));
       if (field) {
         plane.canvas.setAttribute(
           'aria-label',

@@ -87,6 +87,10 @@ test('Reset then Play with 08–11 all on screen: each section computes once and
   for (const id of ['#dist-root', '#units-root', '#attr-root', '#embed-root']) {
     await expect(page.locator(`${id} .synced-status`)).toContainText('Based on the weights at step 0', { timeout: 30_000 });
   }
+  // The poster above is as tall as the window: the sections show at the end of the page.
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  await expect(page.locator('#distributions')).toBeInViewport({ ratio: 1 });
+  await expect(page.locator('#embedding')).toBeInViewport();
   await recordRuns(page);
   await page.click('#reset');
   await page.click('#play');
@@ -98,8 +102,8 @@ test('Reset then Play with 08–11 all on screen: each section computes once and
   // While training holds the result, the status says which step it belongs to, on one line.
   const status = page.locator('#dist-root .synced-status');
   await expect(status).toContainText(/step/);
-  const height = await status.evaluate((el) => el.getBoundingClientRect().height);
-  expect(height).toBeLessThanOrEqual(30);
+  const height = await status.locator('.hint').evaluate((el) => el.getBoundingClientRect().height);
+  expect(height).toBeLessThanOrEqual(32);
   await page.click('#play');
 });
 

@@ -1,8 +1,8 @@
 /**
- * Class marks for point plots (sections 02, 03 and 07). Every class has its own shape (circle,
+ * Class marks for point plots (the network view, the decision boundary, the data). Every class has its own shape (circle,
  * square, triangle, diamond, …) drawn in its class colour, so the classes stay apart for readers
  * who cannot tell the colours apart. The fill tells the split: training points are filled, test
- * points are outlines, and the points you added are filled, larger and heavily outlined.
+ * points are outlines around paper, and the points you added are filled, larger and heavily outlined.
  *
  * The geometry is pure (unit-tested); the canvas helpers draw many marks of one class in a single
  * path, and markSvg makes the same mark for legends and tables.
@@ -146,8 +146,8 @@ export function markStrokes(kind: MarkKind, r: number): { line: number; halo: nu
 
 /**
  * Draws marks of one class and kind at the points xy = [x0, y0, x1, y1, …], all in one path:
- * training marks filled with a thin ink outline, test marks as outlines in the class colour on a
- * surface halo (so they read on any region), your points filled, larger, heavily outlined.
+ * training marks filled with a thin ink outline, test marks as outlines in the class colour,
+ * with paper inside and around them (so they read on any region), your points filled, larger, heavily outlined.
  */
 export function drawMarks(ctx: CanvasRenderingContext2D, cls: number, kind: MarkKind, xy: ArrayLike<number>, r: number, c: MarkColors): void {
   if (xy.length < 2) return;
@@ -157,8 +157,9 @@ export function drawMarks(ctx: CanvasRenderingContext2D, cls: number, kind: Mark
   const { line, halo } = markStrokes(kind, rr);
   ctx.lineJoin = 'round';
   if (kind === 'test') {
+    ctx.fillStyle = ctx.strokeStyle = c.surface;
+    ctx.fill();
     ctx.lineWidth = halo;
-    ctx.strokeStyle = c.surface;
     ctx.stroke();
     ctx.lineWidth = line;
     ctx.strokeStyle = c.color;
@@ -216,7 +217,7 @@ export function markSvg(cls: number, kind: MarkKind, opts: { size?: number; colo
   const { line } = markStrokes(kind, r);
   el.setAttribute('stroke-linejoin', 'round');
   if (kind === 'test') {
-    el.setAttribute('fill', 'none');
+    el.setAttribute('fill', 'var(--surface)');
     el.setAttribute('stroke', color);
     el.setAttribute('stroke-width', String(Math.max(1.4, line)));
   } else {

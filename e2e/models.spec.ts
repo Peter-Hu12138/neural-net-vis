@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 
 /**
- * Section 01: the pretrained model zoo, transfer learning, freezing, saving and opening models,
+ * Architecture: the pretrained model zoo, transfer learning, freezing, saving and opening models,
  * and the dataset-aware builder. Screenshots land in docs/screenshots/16-models-*.png.
  */
 
@@ -63,7 +63,7 @@ async function trainUntil(page: Page, pred: string, timeout = 90_000) {
   });
 }
 
-/** Screenshot of section 01; the sticky control bar would otherwise cover its top. */
+/** Screenshot of Architecture; the sticky control bar would otherwise cover its top. */
 async function shot(page: Page, name: string) {
   await page.mouse.move(0, 0);
   const style = await page.addStyleTag({ content: '#bar { position: static !important; }' });
@@ -73,7 +73,7 @@ async function shot(page: Page, name: string) {
 
 const percent = (s: string) => Number(s.match(/([\d.]+)%/)![1]);
 
-/** Section 01 shows one view at a time: Layers (the builder), Pretrained, or Save and open. */
+/** Architecture shows one view at a time: Layers (the builder), Pretrained, or Save and open. */
 async function tab(page: Page, name: 'Layers' | 'Pretrained' | 'Save and open') {
   await page.getByRole('tab', { name: new RegExp(`^${name}`) }).click();
   await expect(page.getByRole('tab', { name: new RegExp(`^${name}`) })).toHaveAttribute('aria-selected', 'true');
@@ -97,7 +97,7 @@ test('load a pretrained LeNet: exact architecture and weights, evaluated on the 
   await expect(page.locator('#model-provenance')).toHaveText(`MNIST LeNet, pretrained (${listed.toFixed(1)}% test)`);
   const shown = percent((await page.locator('#model-eval').textContent())!);
   expect(shown, 'accuracy measured on the page’s 2,000 test digits').toBeGreaterThanOrEqual(97);
-  await expect(page.locator('#model-eval')).toContainText('on 2,000 test digits, before any further training');
+  await expect(page.locator('#model-eval')).toHaveText(/^[\d.]+% right on 2,000 test digits, as loaded$/);
   const acc = await raster(page, (r) => r.store.evals[r.store.evals.length - 1].acc);
   expect(acc).toBeGreaterThanOrEqual(0.97);
   await expect(page.locator('.bar .stat').nth(3).locator('b')).toHaveText(`${(acc * 100).toFixed(1)}%`);
@@ -217,7 +217,7 @@ test('save to file, then open the file again', async ({ page }) => {
 test('save in this browser, list, load, delete, and a full storage explained', async ({ page }) => {
   await open(page);
   // Saved models carry the test accuracy measured when they were saved.
-  await expect(page.locator('#model-eval')).toContainText('before any training');
+  await expect(page.locator('#model-eval')).toContainText('before training');
   await tab(page, 'Save and open');
   await expect(page.locator('.saved-empty')).toHaveText('Nothing saved in this browser yet.');
   await page.fill('#model-name', 'E2E saved');
@@ -271,7 +271,7 @@ test('freeze toggle round trip, by mouse and keyboard', async ({ page }) => {
   expect(await raster(page, (r) => r.store.frozen)).toEqual([false, false, false, true]);
 });
 
-test('section 01 tabs work from the keyboard', async ({ page }) => {
+test('the tabs of Architecture work from the keyboard', async ({ page }) => {
   await open(page);
   const layers = page.getByRole('tab', { name: 'Layers' });
   await expect(layers).toHaveAttribute('aria-selected', 'true');
@@ -314,7 +314,7 @@ test('keep trained weights when editing: the first conv layer survives a dense-l
 
   // On: unchanged layers keep their trained weights.
   await page.locator('#keep-weights').check();
-  await expect(page.locator('.builder-keep .hint')).toContainText('keeps its weights');
+  await expect(page.locator('.builder-keep .hint').first()).toContainText('keeps its weights');
   await trainUntil(page, '(window.raster.store.status?.step ?? 0) >= 5');
   await snapshot();
   await page.selectOption('#l2-units', '128');
@@ -331,7 +331,9 @@ test('keep trained weights when editing: the first conv layer survives a dense-l
 test('the builder follows the dataset: features for points, colour for CIFAR-10', async ({ page }) => {
   await open(page);
   await switchTo(page, 'circle');
-  await expect(page.locator('.builder-input')).toHaveText('2 features: x₁, x₂');
+  await expect(page.locator('#architecture .feat[aria-pressed="true"]')).toHaveText(['x1', 'x2']); // the indices are <sub>
+  await expect(page.locator('#architecture .feat-note')).toContainText('even the Linear preset solves it');
+  await expect(page.locator('.builder-input')).toHaveText('2 features');
   for (const name of ['Linear', 'One layer', 'Two layers', 'Deep']) await expect(page.getByRole('button', { name, exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: '+ Conv layer' })).toBeDisabled();
   await expect(page.locator('#builder-conv-why')).toHaveText('Convolutions need an image input; this dataset is a list of features.');
@@ -345,6 +347,7 @@ test('the builder follows the dataset: features for points, colour for CIFAR-10'
 
   await switchTo(page, 'cifar10');
   await expect(page.locator('.builder-input')).toHaveText('32×32×3 colour image');
+  await expect(page.locator('#architecture .feat').first()).toBeHidden();
   await expect(page.getByRole('button', { name: 'Transfer CIFAR-10 CNN to CIFAR-10' })).toBeEnabled();
   await expect(page.getByRole('button', { name: 'Transfer MNIST LeNet to CIFAR-10' })).toBeDisabled();
 

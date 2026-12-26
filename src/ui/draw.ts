@@ -1,6 +1,6 @@
 import type { Shape } from '../nn/types';
 import { formatCell } from './format';
-import { css, diverging, palette, sequential, type RGB } from './theme';
+import { css, diverging, MONO, palette, type RGB, sequential } from './theme';
 
 export type MatrixMode = 'heat' | 'hinton' | 'numbers';
 
@@ -126,7 +126,7 @@ export function drawMatrix(
   }
   // numbers: tinted cell + value
   const fs = Math.max(7, Math.min(12, ch * 0.5, cw * 0.27));
-  ctx.font = `500 ${fs}px "IBM Plex Mono", ui-monospace, monospace`;
+  ctx.font = `500 ${fs}px ${MONO}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   for (let r = 0; r < rows; r++) {

@@ -1,7 +1,7 @@
-import type { FeatureId } from '../data/features';
 import './modelPanel.css';
 import { exportModel, loadModel, readModel, setFrozen, switches, transferModel, transferProblem } from '../actions';
 import { datasetInfo, noun, type DatasetId } from '../data/datasets';
+import type { FeatureId } from '../data/features';
 import type { ModelFile } from '../models/format';
 import { controlFinding, fetchIndex, fetchModel, fetchTransfer, fmtBytes, layersSummary, notMeasuredHere, sameShape, shapeWords, transferFinding, type TransferCell, type TransferReport, type ZooEntry } from '../models/zoo';
 import { blockSignature, matchBlocks, type Network } from '../nn/network';
@@ -10,7 +10,7 @@ import { store } from '../store';
 import { $, clear, h, int, pct } from './dom';
 
 /**
- * Pretrained models, saving and loading, mounted into #models at the top of section 01.
+ * Pretrained models, saving and loading, mounted into #models at the top of Architecture.
  * It also keeps track of where the current weights came from (the provenance line).
  */
 
@@ -29,6 +29,9 @@ interface Message {
   error: boolean;
   action?: { label: string; run: () => void };
 }
+
+/** What a test result says of itself before the first step of training here. */
+const START: Record<Origin['kind'], string> = { random: ', before training', transfer: ', before training', pretrained: ', as loaded', before: ', before further training' };
 
 interface Provenance {
   origin: Origin;
@@ -151,7 +154,7 @@ export function mountModelPanel(): ModelPanel {
   let armed: string | null = null; // saved model whose Delete awaits confirmation
   let armTimer: ReturnType<typeof setTimeout> | null = null;
   let nameEdited = false;
-  /** Switches section 01 to its Layers view (set once the tabs exist). */
+  /** Switches Architecture to its Layers view (set once the tabs exist). */
   let showLayers: () => void = () => {};
 
   let prov: Provenance = { origin: { kind: 'random' }, kept: null };
@@ -160,8 +163,9 @@ export function mountModelPanel(): ModelPanel {
 
   // ── Provenance ──────────────────────────────────────────
 
-  const provLine = h('p', { class: 'model-prov-text', id: 'model-provenance' });
+  const provLine = h('span', { id: 'model-provenance' });
   const evalLine = h('p', { class: 'model-eval', id: 'model-eval' });
+  const provBox = h('div', { class: 'model-prov' }, h('div', null, h('p', { class: 'model-prov-text' }, h('span', null, 'Weights'), ' ', provLine), evalLine));
 
   const originText = (o: Origin): string => {
     switch (o.kind) {
@@ -201,13 +205,16 @@ export function mountModelPanel(): ModelPanel {
     const s = store.status;
     if (s && s.seen > 0) text += `, then trained here for ${s.epochFraction.toFixed(2)} epochs`;
     provLine.textContent = text;
+    // Room for what training will add, so that its first step does not push the layers down.
+    if (s && s.seen > 0) delete provBox.dataset.room;
+    else provBox.dataset.room = `Weights ${text}, then trained here for 0.00 epochs\n0`;
 
     const d = store.data;
     const last = store.evals[store.evals.length - 1];
-    if (!store.valid) evalLine.textContent = 'Fix the architecture under Layers to evaluate.';
-    else if (!d) evalLine.textContent = `Test accuracy here: waiting for ${store.info.name} to load…`;
-    else if (!last) evalLine.textContent = 'Test accuracy here: evaluating…';
-    else evalLine.textContent = `Test accuracy here: ${pct(last.acc)} on ${int(d.testY.length)} test ${noun(store.info, d.testY.length)}${last.step === 0 ? `, before any ${prov.origin.kind === 'random' ? '' : 'further '}training` : ''}`;
+    if (!store.valid) evalLine.textContent = 'Fix the architecture under Layers to test it.';
+    else if (!d) evalLine.textContent = `Waiting for ${store.info.name} to load…`;
+    else if (!last) evalLine.textContent = `Testing on ${int(d.testY.length)} ${noun(store.info, d.testY.length)}…`;
+    else evalLine.textContent = `${pct(last.acc)} right on ${int(d.testY.length)} test ${noun(store.info, d.testY.length)}${last.step > 0 ? '' : START[prov.origin.kind]}`;
   };
 
   /** Called after any rebuild the panel did not start: work out what is left of the origin. */
@@ -782,7 +789,7 @@ export function mountModelPanel(): ModelPanel {
   const yours = h(
     'div',
     { class: 'model-yours' },
-    h('p', { class: 'hint' }, 'Keep the current network, architecture and weights, as a file or in this browser, and open it again later, here or on another computer.'),
+    h('p', { class: 'hint' }, 'Keep this network, its layers and its weights, and open it again later, here or on another computer.'),
     h('label', { class: 'field model-name', for: 'model-name' }, h('span', { class: 'label' }, 'Name'), nameInput),
     h(
       'div',
@@ -793,13 +800,13 @@ export function mountModelPanel(): ModelPanel {
       fileInput,
     ),
     choice,
-    h('h4', { class: 'model-subsub' }, 'Saved in this browser'),
+    h('h3', { class: 'panel-title' }, 'Saved in this browser'),
     savedEmpty,
     savedList,
   );
 
-  // Section 01 shows one view at a time, so it stays about as tall as its neighbours: the layers
-  // (the builder, #builder), the pretrained models, or saving and opening.
+  // One view at a time, so that the column stays about as tall as its neighbours: the layers (the
+  // builder, #builder), the pretrained models, or saving and opening.
   type Tab = 'layers' | 'pretrained' | 'files';
   const builderEl = $('builder');
   builderEl.setAttribute('role', 'tabpanel');
@@ -853,11 +860,12 @@ export function mountModelPanel(): ModelPanel {
   /** The Layers tab says how many layers are frozen, so the state shows from the other tabs too. */
   function renderBadge(): void {
     const n = store.net.blocks.reduce((s, _, i) => s + (store.isFrozen(i) ? 1 : 0), 0);
-    frozenBadge.textContent = n ? ` · ${n} frozen` : '';
+    clear(frozenBadge);
+    if (n) frozenBadge.append(` · ${n}`, h('span', null, ' frozen'));
   }
 
   root.append(
-    h('div', { class: 'model-prov' }, h('span', { class: 'label' }, 'Weights'), provLine, evalLine),
+    provBox,
     statusBox,
     statusAction,
     tablist,

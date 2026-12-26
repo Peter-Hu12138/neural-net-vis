@@ -300,7 +300,7 @@ test('DATA-4: your points survive feature toggles, noise, count, share and regen
     expect((await store<number>(page, 's.status.seen')) - from.seen).toBe(n + 30);
   };
 
-  await page.locator('button.ds-feat[data-feature="x1^2"]').click();
+  await page.locator('#architecture button.feat[data-feature="x1^2"]').click();
   await expect.poll(() => store<string[]>(page, 's.features')).toEqual(['x1', 'x2', 'x1^2']);
   await check(['x1', 'x2', 'x1^2']);
 
@@ -321,7 +321,7 @@ test('DATA-4: your points survive feature toggles, noise, count, share and regen
   await expect.poll(() => store<number>(page, 's.pointsConfig.count')).toBe(400);
   await check(['x1', 'x2', 'x1^2']);
 
-  await page.locator('button.ds-feat[data-feature="x1^2"]').click();
+  await page.locator('#architecture button.feat[data-feature="x1^2"]').click();
   await check(['x1', 'x2']);
 });
 
@@ -356,7 +356,7 @@ async function openFile(page: Page, json: unknown, name: string) {
   await expect(page.locator('.model-choice')).toBeVisible();
 }
 
-const toggle = (page: Page, f: string) => page.locator(`button.ds-feat[data-feature="${f}"]`).click();
+const toggle = (page: Page, f: string) => page.locator(`#architecture button.feat[data-feature="${f}"]`).click();
 
 
 test('MOD-5: transferring a point model feeds it the features it was trained on', async ({ page }) => {
@@ -384,8 +384,8 @@ test('MOD-5: transferring a point model feeds it the features it was trained on'
   await page.getByRole('button', { name: 'Transfer to Circle' }).click();
   await expect(page.locator('#model-provenance')).toContainText('transferred from Circle on squares');
   expect(await store<string[]>(page, 's.features')).toEqual(['x1^2', 'x2^2']);
-  await expect(page.locator('button.ds-feat[data-feature="x1^2"]')).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.locator('button.ds-feat[data-feature="x1"]')).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.locator('#architecture button.feat[data-feature="x1^2"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#architecture button.feat[data-feature="x1"]')).toHaveAttribute('aria-pressed', 'false');
   expect(await store<boolean[]>(page, 's.frozen')).toEqual([true, true, false]);
   // The frozen first layer holds the saved weights and is fed squares again.
   const first = await page.evaluate((f) => {

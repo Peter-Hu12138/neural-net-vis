@@ -7,8 +7,8 @@ import { layerDetail, layerName } from './builder';
 import { namesAreGlyphs, shortNames } from './charts';
 import { $, clear, h, int, segmented, selectField } from './dom';
 import { drawMatrix, fitCanvas, maxAbs, type MatrixMode } from './draw';
-import { drawQQ, SANS as SANS_FONT, type QQSeries } from './qq';
-import { css, diverging, onThemeChange, palette, sequential, type RGB } from './theme';
+import { drawQQ, type QQSeries } from './qq';
+import { css, diverging, MONO, onThemeChange, palette, type RGB, SANS, sequential } from './theme';
 import { hideTip, showTip } from './tip';
 import './inspector.css';
 
@@ -32,11 +32,11 @@ const MODES: { value: WeightMode; label: string }[] = [
 ];
 
 const NOTES: Record<WeightMode, string> = {
-  heat: 'Each cell is one weight: red is positive, blue is negative, paper-white is near zero. The colour scale is shared across the layer.',
-  hinton: 'Hinton diagram: the area of each square is the weight’s magnitude, the colour its sign. Small weights almost vanish.',
-  numbers: 'Raw weight values, tinted by sign. Choose which filter or unit to read.',
-  hist: 'Distribution of this layer’s weights now (solid) against the values they started from (outline).',
-  qq: 'Q–Q plot: each weight quantile against the same quantile of a normal distribution. A straight line means a normal shape; bent ends mean heavier or lighter tails than normal.',
+  heat: 'Each cell is one weight: red is positive, blue is negative, white is near zero. The whole layer shares one colour scale.',
+  hinton: 'The area of each square is the size of a weight, the colour its sign: small weights almost vanish.',
+  numbers: 'The weights themselves, tinted by sign. Choose which filter or unit to read.',
+  hist: 'How many weights of this layer have which value: now (solid) and at the start (outline).',
+  qq: 'Each quantile of the weights against the same quantile of a normal distribution. On a straight line the shape is normal; bent ends mean heavier or lighter tails.',
 };
 
 const CHANNELS = ['red', 'green', 'blue'];
@@ -57,7 +57,6 @@ function stats(a: Float32Array) {
   return { mn, mx, mean, std: Math.sqrt(Math.max(0, s2 / a.length - mean * mean)), norm: Math.sqrt(s2) };
 }
 
-const MONO = '"IBM Plex Mono", ui-monospace, monospace';
 /** Weight values in tooltips and labels: four decimals, true minus sign, never "−0.0000". */
 const wv = (v: number) => fixed(v, 4);
 
@@ -80,7 +79,7 @@ const tint: RGB = [0, 0, 0];
 export function drawNumbers(ctx: CanvasRenderingContext2D, data: ArrayLike<number>, off: number, rows: number, cols: number, x: number, y: number, cw: number, ch: number, max: number, signed = true): void {
   const p = palette();
   const inv = max > 0 ? 1 / max : 0;
-  const fs = Math.max(7, Math.min(12, ch * 0.5, cw * 0.27));
+  const fs = Math.max(11, Math.min(14, ch * 0.5, cw * 0.27));
   ctx.font = `500 ${fs}px ${MONO}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
@@ -144,12 +143,25 @@ function drawColourWeights(ctx: CanvasRenderingContext2D, W: Float32Array, off: 
 export function mountInspector(): void {
   const root = $('inspector');
   const head = h('div', { class: 'insp-head' });
-  const frozenEl = h('p', { class: 'insp-frozen', hidden: true });
-  const note = h('p', { class: 'hint', style: { marginBottom: '12px' } });
+  const frozenEl = h('p', { class: 'notice insp-frozen', hidden: true });
+  const note = h('p', { class: 'hint' });
   const canvas = h('canvas', { role: 'img', 'aria-label': 'Weights of the selected layer' }) as HTMLCanvasElement;
-  const box = h('div', { class: 'insp-canvas' }, canvas);
-  const statsEl = h('div', { class: 'insp-stats' });
-  root.append(head, frozenEl, note, box, statsEl);
+  const box = h('div', { class: 'insp-canvas', 'data-ground': 'paper' }, canvas);
+  const statsEl = h('dl', { class: 'insp-stats' });
+  root.append(head, frozenEl, h('div', { class: 'insp-body' }, box, statsEl), note);
+  /** Room for a drawing on the card: its width, and the height that shows without scrolling. */
+  const PAD = 20; // the card's padding in inspector.css
+  let availH = 0;
+  let measured = false;
+  /** The height the row leaves for the card, whatever is drawn on it now. */
+  const measureCard = () => {
+    const at = box.scrollTop;
+    canvas.style.height = '0';
+    availH = Math.max(200, box.clientHeight - 2 * PAD);
+    canvas.style.height = `${canvas.height / Math.min(3, window.devicePixelRatio || 1)}px`;
+    box.scrollTop = at;
+    measured = true;
+  };
 
   let regions: Region[] = [];
 
@@ -247,7 +259,7 @@ export function mountInspector(): void {
     frozenEl.hidden = !frozen;
     clear(frozenEl);
     if (frozen) {
-      // As in 06: the backward pass stops at the lowest trainable layer (Network.backward), so δ
+      // As in Backpropagation: the backward pass stops at the lowest trainable layer (Network.backward), so δ
       // passes through a frozen layer only when something below it still trains.
       const below: string[] = [];
       for (let k = 0; k < i; k++) if (!store.isFrozen(k)) below.push(layerTitle(k));
@@ -265,7 +277,8 @@ export function mountInspector(): void {
     const blocks = store.net.blocks;
     const i = Math.min(store.selected, blocks.length - 1);
     const b = blocks[i];
-    const availW = Math.max(280, box.clientWidth - 2);
+    const availW = Math.max(240, box.clientWidth - 2 * PAD);
+    if (!measured) measureCard();
     regions = [];
     const max = maxAbs(b.W) || 1;
     const unit = Math.min(store.selectedUnit ?? 0, unitCount(i) - 1);
@@ -285,18 +298,17 @@ export function mountInspector(): void {
     const sb = stats(b.b);
     const shape = b.kind === 'conv' ? `${b.spec.filters}×${b.inShape.c}×${b.k}×${b.k}` : `${b.spec.units}×${b.inSize}`;
     clear(statsEl);
-    const kv = (k: string, v: string) => h('span', null, `${k} `, h('b', null, v));
+    const kv = (k: string, v: string) => h('div', null, h('dt', null, k), h('dd', null, v));
     statsEl.append(
-      kv('W', shape),
-      kv('mean', fixed(s.mean, 4)),
-      kv('std', fixed(s.std, 4)),
-      kv('min', fixed(s.mn, 3)),
-      kv('max', fixed(s.mx, 3)),
-      kv('‖W‖', fixed(s.norm, 2)),
-      kv('bias mean', fixed(sb.mean, 4)),
-      kv('step', int(store.weightsStep)),
+      kv('Weights', shape),
+      kv('Step', int(store.weightsStep)),
+      kv('Mean', fixed(s.mean, 4)),
+      kv('Std', fixed(s.std, 4)),
+      kv('Min', fixed(s.mn, 3)),
+      kv('Max', fixed(s.mx, 3)),
+      kv('Norm ‖W‖', fixed(s.norm, 2)),
+      kv('Mean bias', fixed(sb.mean, 4)),
     );
-    if (store.isFrozen(i)) statsEl.append(h('span', { class: 'insp-frozen-kv' }, 'frozen'));
   };
 
   const describeCanvas = (view: string, label: string) => {
@@ -304,28 +316,47 @@ export function mountInspector(): void {
     canvas.setAttribute('aria-label', label);
   };
 
-  const label = (ctx: CanvasRenderingContext2D, text: string, x: number, y: number, align: CanvasTextAlign = 'left', color?: string) => {
-    ctx.font = `500 10px ${MONO}`;
+  /** Words by a drawing are 13 px; `small` is for the scales along a grid. */
+  const label = (ctx: CanvasRenderingContext2D, text: string, x: number, y: number, align: CanvasTextAlign = 'left', strong = false, small = false) => {
+    ctx.font = `${strong ? 800 : 500} ${small ? 11 : 13}px ${SANS}`;
     ctx.textAlign = align;
     ctx.textBaseline = 'middle';
-    ctx.fillStyle = color ?? palette().muted;
+    ctx.fillStyle = strong ? palette().ink : palette().muted;
     ctx.fillText(text, x, y);
   };
 
-  const measure = (texts: string[], font = `500 10px ${MONO}`) => {
+  const measure = (texts: string[], font = `500 13px ${SANS}`) => {
     const ctx = canvas.getContext('2d')!;
     ctx.font = font;
     return Math.ceil(texts.reduce((m, t) => Math.max(m, ctx.measureText(t).width), 0));
   };
 
+  /** Around the selected unit: ink, since red and blue are weights here. */
   const ring = (ctx: CanvasRenderingContext2D, x: number, y: number, w: number, hh: number) => {
-    ctx.strokeStyle = palette().accent;
-    ctx.lineWidth = 2;
+    ctx.strokeStyle = palette().ink;
+    ctx.lineWidth = 3;
     ctx.strokeRect(x, y, w, hh);
+  };
+  /** A hairline around a map: its zeros are as white as the card. */
+  const edge = (ctx: CanvasRenderingContext2D, x: number, y: number, w: number, hh: number) => {
+    ctx.strokeStyle = palette().hair;
+    ctx.lineWidth = 1;
+    ctx.strokeRect(x - 0.5, y - 0.5, w + 1, hh + 1);
+  };
+
+  /**
+   * How many tiles of a row, and how large, for n square tiles with a name above each: the fewest
+   * rows with tiles of a fair size, as large as the width allows.
+   */
+  const LAB = 20;
+  const grid = (n: number, availW: number, fair: number, most: number, gap: number) => {
+    const size = (perRow: number) => Math.min(most, Math.floor((availW - 6 - (perRow - 1) * gap) / perRow));
+    let perRow = n;
+    while (perRow > 1 && size(perRow) < fair) perRow = Math.ceil(n / (Math.ceil(n / perRow) + 1));
+    return { perRow, size: size(perRow), rows: Math.ceil(n / perRow) };
   };
 
   function renderConv(b: ConvBlock, i: number, mode: Exclude<WeightMode, 'hist' | 'qq'>, max: number, unit: number, availW: number) {
-    const p = palette();
     const F = b.spec.filters;
     const C = b.inShape.c;
     const k = b.k;
@@ -335,18 +366,18 @@ export function mountInspector(): void {
     const chName = (c: number) => (colour ? CHANNELS[c] : `ch ${c + 1}`);
     const modeName = mode === 'heat' ? 'heatmaps' : mode === 'hinton' ? 'Hinton diagrams' : 'numbers';
     if (mode === 'numbers') {
-      const cw = 42;
-      const ch = 22;
-      const kw = k * cw;
       const gap = 18;
       // A colour filter gets its patch as the first slot, then one kernel per channel.
       const slots = C + (colour ? 1 : 0);
+      const cw = Math.max(48, Math.min(92, Math.floor((availW - (slots - 1) * gap) / (slots * k))));
+      const ch = Math.max(28, Math.round(cw / 2));
+      const kw = k * cw;
       const perRow = Math.max(1, Math.floor((availW - 10 + gap) / (kw + gap)));
       const rows = Math.ceil(slots / perRow);
       const W = Math.max(availW, Math.min(slots, perRow) * (kw + gap));
       const H = 30 + rows * (k * ch + 34) + 30;
       const ctx = fitCanvas(canvas, W, H);
-      label(ctx, colour ? `Filter ${unit + 1}: colour patch, then the R, G and B kernels` : C === 1 ? `Filter ${unit + 1}: its ${k}×${k} kernel` : `Filter ${unit + 1}: one ${k}×${k} kernel per input channel`, 0, 12, 'left', p.ink);
+      label(ctx, colour ? `Filter ${unit + 1}: colour patch, then the R, G and B kernels` : C === 1 ? `Filter ${unit + 1}: its ${k}×${k} kernel` : `Filter ${unit + 1}: one ${k}×${k} kernel per input channel`, 0, 10, 'left', true);
       for (let s = 0; s < slots; s++) {
         const x = (s % perRow) * (kw + gap);
         const y = 30 + Math.floor(s / perRow) * (k * ch + 34);
@@ -354,18 +385,16 @@ export function mountInspector(): void {
           const side = Math.min(kw, k * ch);
           label(ctx, 'colour patch', x, y + 8);
           drawColourWeights(ctx, b.W, unit * C * kk, kk, k, k, x, y + 18, side, side);
-          ctx.strokeStyle = p.hair;
-          ctx.lineWidth = 1;
-          ctx.strokeRect(x - 0.5, y + 17.5, side + 1, side + 1);
+          edge(ctx, x, y + 18, side, side);
           regions.push({ x, y: y + 18, w: side, h: side, rows: k, cols: k, unit, label: (r, cc) => colourTip(b, unit, r, cc) });
           continue;
         }
         const c = s - (colour ? 1 : 0);
-        label(ctx, colour ? `${CHANNELS[c]} channel` : C === 1 ? 'weights' : `in-channel ${c + 1}`, x, y + 8);
+        label(ctx, colour ? `${CHANNELS[c]} channel` : C === 1 ? 'weights' : `channel ${c + 1}`, x, y + 8);
         matrix(ctx, b.W, (unit * C + c) * kk, k, k, x, y + 18, cw, ch, 'numbers', max);
         regions.push({ x, y: y + 18, w: kw, h: k * ch, rows: k, cols: k, unit, label: (r, cc) => `W[filter ${unit + 1}, ${chName(c)}, ${r}, ${cc}] = ${wv(b.W[(unit * C + c) * kk + r * k + cc])}` });
       }
-      label(ctx, `bias b = ${fixed(b.b[unit], 5)}`, 0, H - 12, 'left', p.ink);
+      label(ctx, `bias b = ${fixed(b.b[unit], 5)}`, 0, H - 12, 'left', true);
       describeCanvas(
         colour ? 'conv-colour' : 'conv',
         colour
@@ -376,41 +405,40 @@ export function mountInspector(): void {
     }
     const mm: MatrixMode = mode;
     if (colour) {
-      // One card per filter: the colour patch, then the red, green and blue kernels. Cells shrink
-      // a little on a phone so two cards fit side by side.
+      // One card per filter: the colour patch, then the red, green and blue kernels, with the
+      // largest cells that show all filters at once (on a phone: two side by side).
       const gap = 4;
-      const gapX = 22;
+      const gapX = 26;
       const card = (cell: number) => {
         const kw = k * cell;
         const P = kw + 8;
         return { cell, kw, P, cardW: P + 10 + 3 * kw + 2 * gap };
       };
-      const sizes = (k === 3 ? [12, 11, 10, 9, 8] : [8, 7, 6]).map(card);
       const fit = (c: ReturnType<typeof card>) => Math.max(1, Math.min(F, Math.floor((availW - 8 + gapX) / (c.cardW + gapX))));
-      const pick = sizes.find((c) => fit(c) >= Math.min(2, F)) ?? sizes[sizes.length - 1];
+      const sizes = Array.from({ length: 21 }, (_, i) => card(26 - i)).filter((c) => c.cardW + 8 <= availW && c.cell >= (k === 3 ? 8 : 6));
+      const pick = sizes.find((c) => Math.ceil(F / fit(c)) * (c.P + 50) <= Math.max(300, availH)) ?? sizes.find((c) => fit(c) >= Math.min(2, F)) ?? sizes[sizes.length - 1];
       const { cell, kw, P, cardW } = pick;
-      const cardH = 14 + P + 16;
+      const cardH = LAB + P + 18;
       const perRow = fit(pick);
       const rows = Math.ceil(F / perRow);
       const ctx = fitCanvas(canvas, Math.max(availW, perRow * (cardW + gapX) - gapX + 8), rows * (cardH + 12) + 4);
       for (let f = 0; f < F; f++) {
         const x = 4 + (f % perRow) * (cardW + gapX);
         const y = 2 + Math.floor(f / perRow) * (cardH + 12);
-        label(ctx, `f${f + 1}`, x, y + 6, 'left', f === unit ? p.accent : undefined);
-        const py = y + 14;
+        label(ctx, `f${f + 1}`, x, y + 7, 'left', f === unit);
+        const py = y + LAB;
         drawColourWeights(ctx, b.W, f * C * kk, kk, k, k, x, py, P, P);
-        ctx.strokeStyle = p.hair;
-        ctx.lineWidth = 1;
-        ctx.strokeRect(x - 0.5, py - 0.5, P + 1, P + 1);
+        edge(ctx, x, py, P, P);
         regions.push({ x, y: py, w: P, h: P, rows: k, cols: k, unit: f, label: (r, c) => colourTip(b, f, r, c) });
         for (let c = 0; c < 3; c++) {
           const kx = x + P + 10 + c * (kw + gap);
           const ky = py + (P - kw) / 2;
           matrix(ctx, b.W, (f * C + c) * kk, k, k, kx, ky, cell, cell, mm, max);
-          label(ctx, CH[c], kx + kw / 2, py + P + 8, 'center');
+          edge(ctx, kx, ky, kw, kw);
+          label(ctx, CH[c], kx + kw / 2, py + P + 10, 'center', false, true);
           regions.push({ x: kx, y: ky, w: kw, h: kw, rows: k, cols: k, unit: f, label: (r, cc) => `W[filter ${f + 1}, ${CHANNELS[c]}, ${r}, ${cc}] = ${wv(b.W[(f * C + c) * kk + r * k + cc])}\nbias ${wv(b.b[f])}` });
         }
-        if (f === unit) ring(ctx, x - 4, py - 4, cardW + 8, P + 22);
+        if (f === unit) ring(ctx, x - 2.5, py - 2.5, P + 5, P + 5);
       }
       describeCanvas(
         'conv-colour',
@@ -420,47 +448,68 @@ export function mountInspector(): void {
     }
     if (C === 1) {
       // First conv layer on grey images: one kernel per filter, laid out as a grid.
-      const cell = Math.max(6, Math.min(16, Math.floor(72 / k)));
-      const kw = k * cell;
       const gap = 16;
-      const perRow = Math.max(1, Math.min(F, Math.floor((availW + gap) / (kw + gap))));
-      const rows = Math.ceil(F / perRow);
-      const H = rows * (kw + 26) + 8;
-      const ctx = fitCanvas(canvas, availW, H);
+      const { perRow, size, rows } = grid(F, availW, 54, Math.max(110, Math.min(180, availH - LAB)), gap);
+      const cell = Math.floor(size / k);
+      const kw = k * cell;
+      const ctx = fitCanvas(canvas, availW, rows * (kw + LAB + 34));
       for (let f = 0; f < F; f++) {
-        const x = (f % perRow) * (kw + gap);
-        const y = Math.floor(f / perRow) * (kw + 26);
-        label(ctx, `f${f + 1}`, x, y + 8, 'left', f === unit ? p.accent : undefined);
-        matrix(ctx, b.W, f * kk, k, k, x, y + 16, cell, cell, mm, max);
-        if (f === unit) ring(ctx, x - 2, y + 14, kw + 4, kw + 4);
-        regions.push({ x, y: y + 16, w: kw, h: kw, rows: k, cols: k, unit: f, label: (r, c) => `W[filter ${f + 1}, ${r}, ${c}] = ${wv(b.W[f * kk + r * k + c])}\nbias ${wv(b.b[f])}` });
+        const x = 3 + (f % perRow) * (size + gap);
+        const y = Math.floor(f / perRow) * (kw + LAB + 34);
+        label(ctx, `f${f + 1}`, x, y + 7, 'left', f === unit);
+        matrix(ctx, b.W, f * kk, k, k, x, y + LAB, cell, cell, mm, max);
+        edge(ctx, x, y + LAB, kw, kw);
+        label(ctx, `b ${fixed(b.b[f], 2)}`, x, y + LAB + kw + 14, 'left', false);
+        if (f === unit) ring(ctx, x - 1.5, y + LAB - 1.5, kw + 3, kw + 3);
+        regions.push({ x, y: y + LAB, w: kw, h: kw, rows: k, cols: k, unit: f, label: (r, c) => `W[filter ${f + 1}, ${r}, ${c}] = ${wv(b.W[f * kk + r * k + c])}\nbias ${wv(b.b[f])}` });
       }
       describeCanvas('conv', `${name} weights: ${F} filters of ${k}×${k} as ${modeName}`);
       return;
     }
-    // Filters × input channels grid of kernels.
-    const left = 34;
+    // Filters × input channels grid of kernels; the longer side runs across the card.
+    const across = F > C;
+    const [nx, ny] = across ? [F, C] : [C, F];
+    const left = 36;
     const topH = 20;
     const gap = 5;
-    const cell = Math.max(2, Math.min(12, Math.floor((availW - left - 50 - (C - 1) * gap) / (C * k))));
+    const more = 14; // before the biases
+    const fitW = (availW - left - (nx + (across ? 0 : 1)) * gap - (across ? 0 : more)) / ((nx + (across ? 0 : 1)) * k);
+    const cell = Math.max(4, Math.min(16, Math.floor(fitW)));
     const kw = k * cell;
-    const W = Math.max(availW, left + C * (kw + gap) + 50);
-    const H = topH + F * (kw + gap) + 4;
+    const step = kw + gap;
+    const W = Math.max(availW, left + (nx + (across ? 0 : 1)) * step + (across ? 0 : more));
+    const H = topH + (ny + (across ? 1 : 0)) * step + (across ? more : 0) + 2;
     const ctx = fitCanvas(canvas, W, H);
-    for (let c = 0; c < C; c++) label(ctx, `c${c + 1}`, left + c * (kw + gap) + kw / 2, 8, 'center');
-    label(ctx, 'bias', left + C * (kw + gap) + 14, 8, 'center');
+    const at = (f: number, c: number): [number, number] => {
+      const cc = c * step + (c === C ? more : 0);
+      return across ? [left + f * step, topH + cc] : [left + cc, topH + f * step];
+    };
+    const names = (n: number, letter: string, sel: number, horizontal: boolean) => {
+      for (let i = 0; i < n; i++) {
+        if (horizontal) label(ctx, `${letter}${i + 1}`, left + i * step + kw / 2, 8, 'center', i === sel, true);
+        else label(ctx, `${letter}${i + 1}`, 0, topH + i * step + kw / 2, 'left', i === sel, true);
+      }
+    };
+    names(F, 'f', unit, across);
+    names(C, 'c', -1, !across);
+    if (across) label(ctx, 'bias', 0, at(0, C)[1] + kw / 2, 'left', false, true);
+    else label(ctx, 'bias', at(0, C)[0] + kw / 2, 8, 'center', false, true);
     const bmax = maxAbs(b.b) || 1;
     for (let f = 0; f < F; f++) {
-      const y = topH + f * (kw + gap);
-      label(ctx, `f${f + 1}`, 2, y + kw / 2, 'left', f === unit ? p.accent : undefined);
       for (let c = 0; c < C; c++) {
-        const x = left + c * (kw + gap);
+        const [x, y] = at(f, c);
         matrix(ctx, b.W, (f * C + c) * kk, k, k, x, y, cell, cell, mm, max);
+        edge(ctx, x, y, kw, kw);
         regions.push({ x, y, w: kw, h: kw, rows: k, cols: k, unit: f, label: (r, cc) => `W[filter ${f + 1}, ch ${c + 1}, ${r}, ${cc}] = ${wv(b.W[(f * C + c) * kk + r * k + cc])}` });
       }
-      matrix(ctx, b.b, f, 1, 1, left + C * (kw + gap) + 14 - kw / 2, y, kw, kw, mm, bmax);
-      if (f === unit) ring(ctx, left - 3, y - 3, C * (kw + gap) + 2, kw + 6);
+      const [bx, by] = at(f, C);
+      matrix(ctx, b.b, f, 1, 1, bx, by, kw, kw, mm, bmax);
+      edge(ctx, bx, by, kw, kw);
+      regions.push({ x: bx, y: by, w: kw, h: kw, rows: 1, cols: 1, unit: f, label: () => `bias of filter ${f + 1} = ${wv(b.b[f])}` });
     }
+    const [rx, ry] = at(unit, 0);
+    const long = C * step - gap;
+    ring(ctx, rx - 2.5, ry - 2.5, (across ? kw : long) + 5, (across ? long : kw) + 5);
     describeCanvas('conv-grid', `${name} weights: ${F} filters by ${C} input channels, ${k}×${k} kernels as ${modeName}, with each filter’s bias`);
   }
 
@@ -487,8 +536,8 @@ export function mountInspector(): void {
       const chName = (c: number) => (colour ? CHANNELS[c] : `ch ${c + 1}`);
       if (mode === 'numbers' || mode === 'hinton') {
         // One unit, every incoming weight at its pixel position.
-        const cw = mode === 'numbers' ? 36 : Math.max(6, Math.min(14, Math.floor((availW - 20) / Math.min(C * Ww, 56))));
-        const ch = mode === 'numbers' ? 18 : cw;
+        const cw = mode === 'numbers' ? 44 : Math.max(6, Math.min(14, Math.floor((availW - 20) / Math.min(C * Ww, 56))));
+        const ch = mode === 'numbers' ? 22 : cw;
         const tileW = Ww * cw;
         const gap = 18;
         const perRow = Math.max(1, Math.floor((Math.max(availW, tileW) + gap) / (tileW + gap)));
@@ -496,7 +545,7 @@ export function mountInspector(): void {
         const W = Math.max(availW, Math.min(C, perRow) * (tileW + gap));
         const H = 26 + rows * (Hh * ch + 28) + 6;
         const ctx = fitCanvas(canvas, W, H);
-        label(ctx, `${unitName(i, unit)}: weights from each input position · bias ${wv(b.b[unit])}`, 0, 10, 'left', p.ink);
+        label(ctx, `${unitName(i, unit)}: weights from each input position · bias ${wv(b.b[unit])}`, 0, 8, 'left', true);
         for (let c = 0; c < C; c++) {
           const x = (c % perRow) * (tileW + gap);
           const y = 26 + Math.floor(c / perRow) * (Hh * ch + 28);
@@ -510,23 +559,19 @@ export function mountInspector(): void {
       if (colour) {
         // Templates in colour: every unit's 32×32×3 weights as one image, scaled per unit.
         const names = isOut ? Array.from({ length: M }, (_, j) => ul(j)) : [];
-        const s = Math.max(2, Math.min(3, Math.floor((availW + 12) / Math.min(M, 8) / (Ww + 6))));
-        const tile = Ww * s;
         const gap = 14;
-        const perRow = Math.max(1, Math.floor((availW + gap) / (tile + gap)));
-        const rows = Math.ceil(M / perRow);
-        const H = rows * (tile + 22) + 4;
-        const ctx = fitCanvas(canvas, availW, H);
+        const { perRow, size: tile, rows } = grid(M, availW, 64, 150, gap);
+        const ctx = fitCanvas(canvas, availW, rows * (tile + LAB + 14));
         const short = isOut && measure(names) > tile ? shortNames(store.info) : null;
         for (let j = 0; j < M; j++) {
-          const x = 2 + (j % perRow) * (tile + gap);
-          const y = Math.floor(j / perRow) * (tile + 22);
-          label(ctx, short ? short[j] : ul(j), x, y + 7, 'left', j === unit ? p.accent : undefined);
-          drawColourWeights(ctx, b.W, j * N, HW, Hh, Ww, x, y + 14, tile, tile);
-          if (j === unit) ring(ctx, x - 2, y + 12, tile + 4, tile + 4);
+          const x = 3 + (j % perRow) * (tile + gap);
+          const y = Math.floor(j / perRow) * (tile + LAB + 14);
+          label(ctx, short ? short[j] : ul(j), x, y + 7, 'left', j === unit);
+          drawColourWeights(ctx, b.W, j * N, HW, Hh, Ww, x, y + LAB, tile, tile);
+          if (j === unit) ring(ctx, x - 1.5, y + LAB - 1.5, tile + 3, tile + 3);
           regions.push({
             x,
-            y: y + 14,
+            y: y + LAB,
             w: tile,
             h: tile,
             rows: Hh,
@@ -541,21 +586,18 @@ export function mountInspector(): void {
       // Heat map: every unit's weights reshaped to the input's layout ("templates").
       if (C === 1) {
         const short = isOut && !namesAreGlyphs(store.info) ? shortNames(store.info) : null;
-        const s = Math.max(2, Math.min(4, Math.floor((availW + 10) / Math.min(M, 10) / (Ww + 4))));
-        const tile = Ww * s;
         const gap = 12;
-        const perRow = Math.max(1, Math.floor((availW + gap) / (tile + gap)));
-        const rows = Math.ceil(M / perRow);
-        const H = rows * (tile + 22) + 4;
-        const ctx = fitCanvas(canvas, availW, H);
+        const { perRow, size: tile, rows } = grid(M, availW, 64, 150, gap);
+        const ctx = fitCanvas(canvas, availW, rows * (tile + LAB + 14));
         const fits = !short || measure(Array.from({ length: M }, (_, j) => ul(j))) + 8 <= tile + gap; // room for a clear gap between neighbouring labels
         for (let j = 0; j < M; j++) {
-          const x = (j % perRow) * (tile + gap);
-          const y = Math.floor(j / perRow) * (tile + 22);
-          label(ctx, fits ? ul(j) : short![j], x, y + 7, 'left', j === unit ? p.accent : undefined);
-          matrix(ctx, b.W, j * N, Hh, Ww, x, y + 14, s, s, 'heat', max);
-          if (j === unit) ring(ctx, x - 2, y + 12, tile + 4, tile + 4);
-          regions.push({ x, y: y + 14, w: tile, h: tile, rows: Hh, cols: Ww, unit: j, label: (r, c) => `W[${ul(j)}, ${r}, ${c}] = ${wv(b.W[j * N + r * Ww + c])}` });
+          const x = 3 + (j % perRow) * (tile + gap);
+          const y = Math.floor(j / perRow) * (tile + LAB + 14);
+          label(ctx, fits ? ul(j) : short![j], x, y + 7, 'left', j === unit);
+          matrix(ctx, b.W, j * N, Hh, Ww, x, y + LAB, tile / Ww, tile / Hh, 'heat', max);
+          edge(ctx, x, y + LAB, tile, tile);
+          if (j === unit) ring(ctx, x - 1.5, y + LAB - 1.5, tile + 3, tile + 3);
+          regions.push({ x, y: y + LAB, w: tile, h: tile, rows: Hh, cols: Ww, unit: j, label: (r, c) => `W[${ul(j)}, ${r}, ${c}] = ${wv(b.W[j * N + r * Ww + c])}` });
         }
         describeCanvas('dense-templates', `${name} weights: each of the ${M} ${who === 'unit' ? 'units' : isOut && who === 'digit' ? 'digits' : 'classes'}’ ${int(N)} weights as a ${Hh}×${Ww} heatmap`);
         return;
@@ -563,21 +605,22 @@ export function mountInspector(): void {
       const rowNames = Array.from({ length: M }, (_, j) => ul(j));
       const left = Math.max(34, measure(rowNames) + 8);
       const gap = 4;
-      const s = Math.max(1, Math.min(4, Math.floor((availW - left - (C - 1) * gap) / (C * Ww))));
+      const s = Math.max(1, Math.min(6, Math.floor((availW - left - 4 - (C - 1) * gap) / (C * Ww))));
       const tile = Ww * s;
       const W = Math.max(availW, left + C * (tile + gap));
-      const H = 18 + M * (Hh * s + gap) + 4;
+      const H = 20 + M * (Hh * s + gap) + 4;
       const ctx = fitCanvas(canvas, W, H);
-      for (let c = 0; c < C; c++) label(ctx, `c${c + 1}`, left + c * (tile + gap) + tile / 2, 8, 'center');
+      for (let c = 0; c < C; c++) label(ctx, `c${c + 1}`, left + c * (tile + gap) + tile / 2, 8, 'center', false, true);
       for (let j = 0; j < M; j++) {
-        const y = 18 + j * (Hh * s + gap);
-        label(ctx, rowNames[j], 2, y + (Hh * s) / 2, 'left', j === unit ? p.accent : undefined);
+        const y = 20 + j * (Hh * s + gap);
+        label(ctx, rowNames[j], 0, y + (Hh * s) / 2, 'left', j === unit);
         for (let c = 0; c < C; c++) {
           const x = left + c * (tile + gap);
           matrix(ctx, b.W, j * N + c * HW, Hh, Ww, x, y, s, s, 'heat', max);
+          edge(ctx, x, y, tile, Hh * s);
           regions.push({ x, y, w: tile, h: Hh * s, rows: Hh, cols: Ww, unit: j, label: (r, cc) => `W[${ul(j)}, ch ${c + 1}, ${r}, ${cc}] = ${wv(b.W[j * N + c * HW + r * Ww + cc])}` });
         }
-        if (j === unit) ring(ctx, left - 3, y - 2, C * (tile + gap) + 2, Hh * s + 4);
+        if (j === unit) ring(ctx, left - 2.5, y - 2.5, C * (tile + gap) - gap + 5, Hh * s + 5);
       }
       describeCanvas('dense-channels', `${name} weights: one row per ${who}, one ${Hh}×${Ww} heatmap per input channel`);
       return;
@@ -588,12 +631,12 @@ export function mountInspector(): void {
     const numbers = mode === 'numbers';
     const cols = inputLabels(i);
     if (numbers && M * N > 4096) {
-      const cw = 44;
-      const ch = 22;
-      const perRow = Math.max(1, Math.floor(availW / cw));
+      const perRow = Math.max(1, Math.floor(availW / 48));
+      const cw = availW / perRow;
+      const ch = 26;
       const rows = Math.ceil(N / perRow);
       const ctx = fitCanvas(canvas, availW, 26 + rows * ch + 4);
-      label(ctx, `${unitName(i, unit)}: ${N} incoming weights · bias ${wv(b.b[unit])}`, 0, 10, 'left', p.ink);
+      label(ctx, `${unitName(i, unit)}: ${N} incoming weights · bias ${wv(b.b[unit])}`, 0, 8, 'left', true);
       matrix(ctx, b.W, unit * N, rows, perRow, 0, 26, cw, ch, 'numbers', max);
       describeCanvas('dense-unit', `${unitName(i, unit)} of ${name}: its ${N} incoming weights as numbers`);
       return;
@@ -602,23 +645,25 @@ export function mountInspector(): void {
     const left = Math.max(30, measure(rowNames) + 10);
     // Feature labels (x₁², sin x₂) carry sub- and superscripts, so they are set larger.
     const featureCols = !!cols && i === 0 && store.info.kind === 'points';
-    const colFont = featureCols ? `500 12px ${MONO}` : `500 10px ${MONO}`;
+    const colFont = featureCols ? `600 14px ${SANS}` : `500 11px ${SANS}`;
     const colW = cols ? measure(cols, colFont) + 8 : 0;
     // Small matrices (point networks) get roomy cells so every column can carry its label; when
     // the labels do not fit side by side (many features on a phone) they turn upright instead.
     const roomy = N <= 12;
-    let cw = numbers ? 44 : Math.max(3, Math.min(roomy ? 44 : 22, Math.floor((availW - left - 40) / N)));
+    const wide = Math.floor((availW - left - 12) / (N + 1));
+    let cw = numbers ? Math.max(48, Math.min(96, wide)) : Math.max(3, Math.min(roomy ? 96 : 44, wide));
     let upright = false;
     if (cols && roomy && !numbers) {
       const fit = Math.floor((availW - left - 12) / (N + 1));
-      if (fit >= colW) cw = Math.max(cw, Math.min(64, colW));
+      if (fit >= colW) cw = Math.max(cw, colW);
       else {
         cw = Math.max(16, Math.min(44, fit));
         upright = cw < colW;
       }
     }
-    const top = upright ? colW + 4 : 18;
-    const ch = numbers ? 22 : Math.max(Math.min(cw, roomy ? 26 : 22), Math.min(22, cw));
+    const top = upright ? colW + 4 : 22;
+    const tallest = Math.floor((availH - top - 6) / M);
+    const ch = numbers ? Math.max(24, Math.min(36, tallest)) : Math.max(Math.min(cw, 18), Math.min(cw, 44, tallest));
     const W = Math.max(availW, left + (N + 1) * cw + 20);
     const H = top + M * ch + 6;
     const ctx = fitCanvas(canvas, W, H);
@@ -639,13 +684,13 @@ export function mountInspector(): void {
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillStyle = p.ink2;
-      for (let c = 0; c < N; c++) ctx.fillText(cols![c], left + c * cw + cw / 2, 8);
+      for (let c = 0; c < N; c++) ctx.fillText(cols![c], left + c * cw + cw / 2, 9);
     } else {
-      const labelEvery = cols && cw >= colW ? 1 : Math.max(1, Math.ceil(16 / cw));
-      for (let c = 0; c < N; c += labelEvery) label(ctx, cols ? cols[c] : String(c + 1), left + c * cw + cw / 2, 8, 'center');
+      const labelEvery = cols && cw >= colW ? 1 : Math.max(1, Math.ceil(20 / cw));
+      for (let c = 0; c < N; c += labelEvery) label(ctx, cols ? cols[c] : String(c + 1), left + c * cw + cw / 2, 9, 'center', false, true);
     }
-    label(ctx, 'b', left + N * cw + 8 + cw / 2, top - 10, 'center');
-    for (let j = 0; j < M; j++) label(ctx, rowNames[j], 2, top + j * ch + ch / 2, 'left', j === unit ? p.accent : undefined);
+    label(ctx, 'b', left + N * cw + 8 + cw / 2, top - 13, 'center', false, !featureCols);
+    for (let j = 0; j < M; j++) label(ctx, rowNames[j], 0, top + j * ch + ch / 2, 'left', j === unit);
     matrix(ctx, b.W, 0, M, N, left, top, cw, ch, mode, max);
     matrix(ctx, b.b, 0, M, 1, left + N * cw + 8, top, cw, ch, mode, maxAbs(b.b) || 1);
     // Hairline frames, so an all-zero column (fresh biases) still reads as a column.
@@ -656,7 +701,7 @@ export function mountInspector(): void {
     const inName = (c: number) => (cols ? cols[c] : `in ${c + 1}`);
     regions.push({ x: left, y: top, w: N * cw, h: M * ch, rows: M, cols: N, label: (r, c) => `W[${rowNames[r]} ← ${inName(c)}] = ${wv(b.W[r * N + c])}` });
     regions.push({ x: left + N * cw + 8, y: top, w: cw, h: M * ch, rows: M, cols: 1, label: (r) => `bias of ${rowNames[r]} = ${wv(b.b[r])}` });
-    ring(ctx, left - 1, top + unit * ch - 1, N * cw + 2, ch + 2);
+    ring(ctx, left, top + unit * ch, N * cw, ch);
     const what = i === 0 && store.info.kind === 'points' && cols ? `the input features (${cols.join(', ')})` : `${N} inputs`;
     describeCanvas(
       'dense-matrix',
@@ -673,23 +718,23 @@ export function mountInspector(): void {
     const p = palette();
     const now = summarize(w, 400);
     const start = init && init.length ? summarizeFrozen(init, 400) : null; // initial weights never change
-    const qqH = 300;
-    const sideW = 280;
-    // Beside the plot when the plot can stay at least 420 px wide; stacked below it otherwise.
-    const beside = availW >= 420 + sideW + 24;
-    const plotW = beside ? Math.min(560, availW - sideW - 24) : Math.min(availW, 560);
+    const sideW = 240;
+    // Beside the plot when the plot can stay at least 400 px wide; stacked below it otherwise.
+    const beside = availW >= 400 + sideW + 24;
+    const qqH = beside ? Math.max(300, availH - 12) : 300;
+    const plotW = beside ? Math.min(760, availW - sideW - 24) : Math.min(availW, 560);
     const sideX = beside ? plotW + 24 : 0;
     const ref = now.qq.reference;
     const ITEMS: { text: string; mark: 'filled' | 'hollow' | 'line' }[] = [
       { text: 'Now', mark: 'filled' },
-      ...(start ? [{ text: 'At initialisation', mark: 'hollow' as const }] : []),
+      ...(start ? [{ text: 'At the start', mark: 'hollow' as const }] : []),
       // Through the quartiles; with the mean and std when the quartiles coincide (that line would be flat).
-      ...(ref ? [{ text: ref.from === 'quartiles' ? 'Normal line through the quartiles of now' : 'Normal line with the mean and std of now', mark: 'line' as const }] : []),
+      ...(ref ? [{ text: ref.from === 'quartiles' ? 'Normal line through its quartiles' : 'Normal line of its mean and std', mark: 'line' as const }] : []),
     ];
 
     // Legend entries, wrapped to the available width (measured before the canvas is sized).
     const ctx0 = canvas.getContext('2d')!;
-    ctx0.font = `500 12px ${SANS_FONT}`;
+    ctx0.font = `500 13px ${SANS}`;
     const legendW = beside ? sideW : availW;
     const placed: { x: number; y: number; item: (typeof ITEMS)[number] }[] = [];
     let lx = 0;
@@ -698,18 +743,18 @@ export function mountInspector(): void {
       const wItem = (item.mark === 'line' ? 22 : 14) + ctx0.measureText(item.text).width + 22;
       if (beside) {
         placed.push({ x: 0, y: ly, item });
-        ly += 20;
+        ly += 22;
         continue;
       }
       if (lx > 0 && lx + wItem > legendW) {
         lx = 0;
-        ly += 20;
+        ly += 22;
       }
       placed.push({ x: lx, y: ly, item });
       lx += wItem;
     }
     const legendH = ly + (beside ? 0 : 20);
-    const tableH = 5 * 18 + 6;
+    const tableH = 5 * 22 + 6;
     const plotY = beside ? 8 : legendH + 8;
     const tableY = beside ? legendH + 18 : plotY + qqH + 16;
     const H = Math.max(plotY + qqH, tableY + tableH) + 4;
@@ -717,7 +762,7 @@ export function mountInspector(): void {
 
     const legendX = beside ? sideX : 0;
     const legendY = beside ? 6 : 0;
-    ctx.font = `500 12px ${SANS_FONT}`;
+    ctx.font = `500 13px ${SANS}`;
     ctx.textBaseline = 'middle';
     ctx.textAlign = 'left';
     for (const { x, y, item } of placed) {
@@ -757,16 +802,16 @@ export function mountInspector(): void {
     // Stats table: one column per series, values right-aligned under their headings.
     const tx = beside ? sideX : 0;
     const nowX = tx + 150;
-    const initX = tx + 280;
-    const row = (k: number) => tableY + 9 + k * 18;
+    const initX = tx + 240;
+    const row = (k: number) => tableY + 9 + k * 22;
     ctx.textBaseline = 'middle';
     ctx.textAlign = 'right';
-    ctx.font = `600 10px ${SANS_FONT}`;
+    ctx.font = `500 13px ${SANS}`;
     ctx.fillStyle = p.muted;
-    ctx.fillText('NOW', nowX, row(0));
-    if (start) ctx.fillText('AT INITIALISATION', initX, row(0));
+    ctx.fillText('Now', nowX, row(0));
+    if (start) ctx.fillText('At the start', initX, row(0));
     ctx.fillStyle = p.hair;
-    ctx.fillRect(tx, row(0) + 9, (start ? initX : nowX) - tx, 1);
+    ctx.fillRect(tx, row(0) + 10, (start ? initX : nowX) - tx, 1);
     // Fixed decimals (never "−0.00") and three significant digits with trailing zeros, so the two
     // columns line up digit for digit.
     const rows: [string, (s: typeof now) => string][] = [
@@ -777,11 +822,11 @@ export function mountInspector(): void {
     ];
     rows.forEach(([nm, get], k) => {
       const y = row(k + 1);
-      ctx.font = `500 12px ${SANS_FONT}`;
+      ctx.font = `500 13px ${SANS}`;
       ctx.textAlign = 'left';
       ctx.fillStyle = p.ink2;
       ctx.fillText(nm, tx, y);
-      ctx.font = `500 12px ${MONO}`;
+      ctx.font = `500 13px ${SANS}`;
       ctx.textAlign = 'right';
       ctx.fillStyle = p.ink;
       ctx.fillText(get(now), nowX, y);
@@ -801,7 +846,7 @@ export function mountInspector(): void {
 
   function renderHist(w: Float32Array, init: Float32Array | null, availW: number) {
     const p = palette();
-    const H = 240;
+    const H = availH;
     const ctx = fitCanvas(canvas, availW, H);
     const m = Math.max(maxAbs(w), init ? maxAbs(init) : 0) || 1;
     const bins = 41;
@@ -818,15 +863,15 @@ export function mountInspector(): void {
     const pw = availW - L - 10;
     const ph = H - B - 10;
     const bw = pw / bins;
-    ctx.font = `400 10px ${MONO}`;
+    ctx.font = `500 11px ${SANS}`;
     ctx.textBaseline = 'middle';
     ctx.textAlign = 'right';
-    for (let t = 0; t <= 4; t++) {
-      const y = 10 + ph - (ph * t) / 4;
+    for (let t = 0, step = Math.ceil(top / 4); t <= top; t += step) {
+      const y = 10 + ph - (ph * t) / top;
       ctx.fillStyle = p.hair;
       ctx.fillRect(L, Math.round(y), pw, 1);
       ctx.fillStyle = p.muted;
-      ctx.fillText(int((top * t) / 4), L - 6, y);
+      ctx.fillText(int(t), L - 6, y);
     }
     for (let k = 0; k < bins; k++) {
       const v = cur[k] / top;
@@ -951,6 +996,7 @@ export function mountInspector(): void {
     { rootMargin: '200px 0px' },
   ).observe(box);
   const full = () => {
+    measured = false;
     renderHead();
     schedule();
   };
@@ -961,6 +1007,9 @@ export function mountInspector(): void {
   store.on('dataset', full);
   store.on('weights', onWeights);
   onThemeChange(schedule);
-  new ResizeObserver(schedule).observe(box);
+  new ResizeObserver(() => {
+    measured = false;
+    schedule();
+  }).observe(box);
   full();
 }

@@ -86,7 +86,7 @@ describe('class marks', () => {
     expect(t.calls[0].args[1]).toBeCloseTo(20 + v[1], 9);
   });
 
-  it('fills training marks, outlines test marks on a halo, and draws a batch in one path', () => {
+  it('fills training marks, outlines test marks around paper, on a halo of it, and draws a batch in one path', () => {
     const colors = { color: 'C', ink: 'I', surface: 'S' };
     const train = recorder();
     drawMarks(train.ctx, 1, 'train', [0, 0, 10, 10, 20, 20], 3, colors);
@@ -98,7 +98,7 @@ describe('class marks', () => {
     const test = recorder();
     drawMarks(test.ctx, 1, 'test', [0, 0, 10, 10], 3, colors);
     const tops = test.calls.map((c) => c.op);
-    expect(tops).not.toContain('fill');
+    expect(test.style.fillStyle).toBe('S'); // paper inside: the class colour is only the outline
     expect(tops.filter((o) => o === 'stroke')).toHaveLength(2); // halo, then the class colour
     expect(test.style.strokeStyle).toBe('C');
     // Your points: larger, heavier outline.

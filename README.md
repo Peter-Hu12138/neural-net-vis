@@ -5,14 +5,14 @@ reads your handwriting. Behind them is a full lab: build a network, train it, an
 weight, gradient and decision boundary. Everything runs in your browser, on an engine written from
 scratch in TypeScript.
 
-### [Take the tour](https://peter-hu12138.github.io/neural-net-vis/#tour) &nbsp;·&nbsp; [Draw a digit](https://peter-hu12138.github.io/neural-net-vis/#draw) &nbsp;·&nbsp; [Open the lab](https://peter-hu12138.github.io/neural-net-vis/)
+### [Take the tour](https://peter-hu12138.github.io/neural-net-vis/#tour) &nbsp;·&nbsp; [Draw a digit](https://peter-hu12138.github.io/neural-net-vis/#draw) &nbsp;·&nbsp; [Open the lab](https://peter-hu12138.github.io/neural-net-vis/#lab)
 
-[![The guided tour, filmed on the running page: two spirals being learnt, XOR with and without a hidden layer, one weight walking down its loss curve, and a drawn digit being read](docs/demo.gif)](https://peter-hu12138.github.io/neural-net-vis/#tour)
+[![The guided tour, filmed on the running page: the poster printed by a small network as it learns two spirals, XOR with and without a hidden layer, one weight walking down its loss curve, and a drawn digit being read](docs/demo.gif)](https://peter-hu12138.github.io/neural-net-vis/#tour)
 
 ## What is in it
 
 - **A tour of the basics**: a line, XOR, a hidden layer, gradient descent, overfitting, convolution.
-  Nothing is a recording. Every number is computed while you watch, and each step shows the lines of
+  Nothing in it is a recording. Every number is computed while you watch, and each step shows the lines of
   code behind it.
 - **An engine without a machine-learning library**: convolution, max-pooling, dense layers, five
   activations, softmax cross-entropy, backpropagation, and SGD, momentum and Adam. About 950 lines, in
@@ -47,7 +47,7 @@ images ([how](docs/models.md)):
 Backpropagation written by hand is easy to get subtly wrong, so it is measured. Nudge a weight up and
 down, see how much the loss changes, and compare that slope with the one backpropagation reports.
 The unit tests do this for every kind of layer. The page does it live, for the network you just
-trained (section 06, *Check the slopes*).
+trained (Backpropagation, *Check the slopes*).
 
 The live check paid off. On a very confident network, 56 of 189 slopes disagreed. The gradients were
 right and the loss was wrong: it cut probabilities off at 10⁻¹² before taking the logarithm, so it
@@ -90,7 +90,7 @@ npm run build      # static site in dist/, works from any folder
 ## How it is built
 
 - **Training runs in a Web Worker**, the analyses in a second one, so the page stays responsive.
-  Weights stream to the page up to ten times a second. (A third draws the logo, which is a network too.)
+  Weights stream to the page up to ten times a second. (A third prints the poster on the front page, which is a network too.)
 - **Each layer keeps its activations and gradients**, so the views read the real thing instead of
   computing it again.
 - **Every analysis is a generator**, run in slices of a few milliseconds. A newer question cancels
@@ -105,7 +105,7 @@ src/tour/      the guided tour
 src/ui/        one module per section of the lab
 src/data/      datasets, point generators, features
 src/models/    saved and pretrained networks
-src/logo/      the network that draws the wordmark
+src/poster/    the network that prints the front page
 tests/  e2e/   unit tests and browser tests
 scripts/       data packing, pretraining, pictures
 ```

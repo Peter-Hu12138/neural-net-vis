@@ -33,31 +33,32 @@ import { gridCoords, pointDomain, PointEvaluator } from '../data/grid';
 import { Network } from '../nn/network';
 import type { Act, Shape } from '../nn/types';
 import { store, type Probe } from '../store';
-import { pickAt, probeCross } from './boundary2d';
-import { drawMark } from './marks';
+import { drawCross, pickAt, probeCross } from './boundary2d';
+import { drawMark, markSvg, traceMark } from './marks';
 import { onSlice, slabWidth, slice, sliceAxes } from './boundary3d';
 import { axisName } from './boundaryMath';
 import { layerDetail, layerName } from './builder';
 import { $, clear, h, int, selectField } from './dom';
 import { fitCanvas } from './draw';
 import { isCurrent, stampNow, syncedSection, type Stamp } from './snapshot';
-import { classColor, css, diverging, onThemeChange, palette, sequential, type RGB } from './theme';
+import { classColor, css, diverging, onThemeChange, palette, type RGB, SANS, sequential } from './theme';
 import { hideTip, showTip } from './tip';
 
 /**
- * Section 09: what each unit responds to. For image datasets: the test images that excite each
- * filter or unit most and least, and an input synthesised to excite it. For point datasets: the
- * test points that excite each unit most, and its response over the input plane (or a slice of
- * the cube), which replaces synthesis since the whole input space fits on one map.
+ * Units: what each unit responds to. For image datasets: the test images that excite each filter
+ * or unit most and least, and an input synthesised to excite it. For point datasets: the test
+ * points that excite each unit most, and its response over the input plane (or a slice of the
+ * cube), which replaces synthesis since the whole input space fits on one map.
  */
 
 const CARD_LIMIT = 32;
 const TOP_K = 16;
-const CARD_TOP = 9;
+/** Strongest samples on a card: four pictures, or nine points on one small map. */
+const CARD_IMAGES = 4;
+const CARD_POINTS = 9;
 const DETAIL_BOTTOM = 8;
 /** Grid cells per side of a point dataset's response maps. */
 const MAP_RES = 48;
-const MONO = '"IBM Plex Mono", ui-monospace, monospace';
 
 interface SynthUnit {
   x: Float32Array;
@@ -102,7 +103,7 @@ interface Maps {
   scales: { signed: boolean; max: number; lo: number; hi: number }[];
 }
 
-/** The plane a point dataset is mapped over: the data plane in 2-D, the slice from 03 in 3-D. */
+/** The plane a point dataset is mapped over: the data plane in 2-D, the reader's slice in 3-D. */
 interface Plane {
   dims: 2 | 3;
   r: number;
@@ -226,6 +227,12 @@ const num = (v: number, d = 3): string => {
   return t.replace(/^-/, '−').replace('e-', 'e−');
 };
 
+/** The bars of the histogram: a grey that leaves the black line of the current input alone. */
+const barColour = (): RGB => {
+  const { ink, surface } = palette().rgb;
+  return [0, 1, 2].map((i) => surface[i] + (ink[i] - surface[i]) * 0.42) as RGB;
+};
+
 /** Two decimals, without a "−0.00". */
 const fix2 = (v: number) => (Math.abs(v) < 0.005 ? 0 : v).toFixed(2).replace(/^-/, '−');
 
@@ -266,16 +273,18 @@ export function mountUnits(): void {
 
   // ── Elements ──
   const layerSlot = h('div', { class: 'units-layer' });
-  const synthBtn = h('button', { type: 'button', id: 'units-synth', class: 'btn btn-sm btn-solid' }, 'Synthesise inputs') as HTMLButtonElement;
+  const synthBtn = h('button', { type: 'button', id: 'units-synth', class: 'btn btn-solid' }, 'Synthesise inputs') as HTMLButtonElement;
   const synthNote = h('span', { class: 'hint units-synth-note', 'aria-live': 'polite' });
   const synthBar = progressBar('Synthesis progress');
   const grid = h('div', { class: 'units-grid' });
-  const more = h('button', { type: 'button', id: 'units-show-all', class: 'btn btn-sm' }) as HTMLButtonElement;
-  const gridNote = h('p', { class: 'hint units-grid-note' });
+  const more = h('button', { type: 'button', id: 'units-show-all', class: 'btn' }) as HTMLButtonElement;
+  const gridNote = h('p', { class: 'units-grid-note' });
+  /** What a card shows. */
   const gridKey = h('p', { class: 'hint units-key' });
   const detail = h('div', { class: 'units-detail', id: 'units-detail', role: 'region', 'aria-label': 'Unit details' });
-  const main = h('div', { class: 'units-main' }, gridKey, grid, more);
-  const layout = h('div', { class: 'units-layout' }, main, detail);
+  /** The white side of the band: the page about one unit. */
+  const page = h('div', { class: 'units-page', 'data-ground': 'paper' }, detail);
+  const main = h('div', { class: 'units-main' }, grid, more, gridKey);
 
   // ── Small helpers ──
   const blocks = () => store.net.blocks;
@@ -291,6 +300,20 @@ export function mountUnits(): void {
   const selectedUnit = (): number | null => {
     if (store.selected !== layer || store.selectedUnit === null) return null;
     return store.selectedUnit < countOf(layer) ? store.selectedUnit : null;
+  };
+  /**
+   * The unit on the page: the reader's, or else the first one that fires. The default is this
+   * section's own business: the rest of the lab still has no unit selected.
+   */
+  let first: number | null = null;
+  const shownUnit = (): number => {
+    const sel = selectedUnit();
+    if (sel !== null) return sel;
+    if (first === null && scan && scan.result.block === layer) {
+      const kind = kindOf(layer);
+      first = Math.max(0, scan.result.units.slice(0, CARD_LIMIT).findIndex((s) => !isDead(kind, s)));
+    }
+    return first ?? 0;
   };
   const synth = () => synths.get(layer) ?? null;
   /** Point datasets get maps and point lists instead of pictures and synthesis. */
@@ -330,7 +353,7 @@ export function mountUnits(): void {
   const ready = () => !!store.data && store.valid && store.data.inputSize === store.net.inputSize && store.data.info.id === store.dataset;
 
   /** Dims the previous scan while a new one for the same layer is computed. */
-  const markUpdating = () => layout.classList.toggle('is-updating', !!scanning && !!scan && scanning.block === layer);
+  const markUpdating = () => root.classList.toggle('is-updating', !!scanning && !!scan && scanning.block === layer);
 
   // ── Synced top-k scan ──
   const refresh = () => {
@@ -435,7 +458,8 @@ export function mountUnits(): void {
   const drawScatter = (c: HTMLCanvasElement, hits: Hit[]) => {
     const d = store.data;
     if (!d?.points) return;
-    const S = 96;
+    // About the size it is shown at (CSS stretches it): two or three outputs have large cards.
+    const S = countOf(layer) <= 3 ? 240 : 128;
     const ctx = fitCanvas(c, S, S);
     c.style.width = '';
     c.style.height = '';
@@ -455,12 +479,12 @@ export function mountUnits(): void {
     const n = d.testY.length;
     for (let i = 0; i < n; i++) {
       const [u, v] = pointUV(d, i, plane);
-      ctx.fillRect(tx(u) - 0.9, ty(v) - 0.9, 1.8, 1.8);
+      ctx.fillRect(tx(u) - 1, ty(v) - 1, 2, 2);
     }
     ctx.globalAlpha = 1;
     for (const hit of [...hits].reverse()) {
       const [u, v] = pointUV(d, hit.index, plane);
-      drawMark(ctx, d.testY[hit.index], 'train', tx(u), ty(v), 3.6, { color: classColor(d.testY[hit.index]), ink: p.ink, surface: p.surface });
+      drawMark(ctx, d.testY[hit.index], 'train', tx(u), ty(v), 4.4, { color: classColor(d.testY[hit.index]), ink: p.ink, surface: p.surface });
     }
   };
 
@@ -487,6 +511,7 @@ export function mountUnits(): void {
       analysis.cancel('units-actmax');
     }
     layer = b;
+    first = null;
     showAll = (selectedUnit() ?? 0) >= CARD_LIMIT;
     if (scan && scan.result.block !== layer) scan = null;
     markUpdating();
@@ -499,10 +524,21 @@ export function mountUnits(): void {
   // ── Cards ──
   interface CardRefs {
     btn: HTMLButtonElement;
-    synth: HTMLCanvasElement;
-    empty: HTMLElement;
+    synth: HTMLElement;
   }
   const cards = new Map<number, CardRefs>();
+
+  /** A square of a card or of the page: a sheet of paper once it holds a picture, dots until then. */
+  const tile = (cls: string, ...pictures: Node[]) => {
+    const t = h('span', { class: `units-tile ${cls} unknown` });
+    if (pictures.length) fillTile(t, ...pictures);
+    return t;
+  };
+  const fillTile = (t: HTMLElement, ...pictures: Node[]) => {
+    t.classList.remove('unknown');
+    t.dataset.ground = 'paper';
+    t.replaceChildren(...pictures);
+  };
 
   const hitCanvas = (hit: Hit): HTMLCanvasElement => {
     const c = h('canvas', { class: 'units-px', 'aria-hidden': 'true' }) as HTMLCanvasElement;
@@ -518,7 +554,13 @@ export function mountUnits(): void {
     return c;
   };
 
-  const paintSynth = (c: HTMLCanvasElement, x: Float32Array) => {
+  /** Paints a synthesised input into its tile, on the canvas that is there already if there is one. */
+  const paintSynth = (t: HTMLElement, x: Float32Array, name?: string) => {
+    let c = t.querySelector('canvas');
+    if (!c) {
+      c = h('canvas', { class: 'units-px', ...(name ? { role: 'img', 'aria-label': `Input synthesised to excite ${name}` } : { 'aria-hidden': 'true' }) }) as HTMLCanvasElement;
+      fillTile(t, c);
+    }
     const s = shape();
     const b = kindOf(layer) === 'conv' ? field().crop : null;
     if (b) {
@@ -542,38 +584,22 @@ export function mountUnits(): void {
     const s = summary(u);
     const name = unitName(kind, u);
     const ok = !!s && !!store.data;
-    let left: HTMLElement;
-    let right: HTMLElement;
-    const synthC = h('canvas', { class: 'units-px', 'aria-hidden': 'true' }) as HTMLCanvasElement;
-    const empty = h('span', { class: 'units-synth-empty' }, 'Not yet');
+    let examples: HTMLElement;
+    let answer: HTMLElement;
     if (pts()) {
       const scatter = h('canvas', { class: 'units-scatter', 'aria-hidden': 'true' }) as HTMLCanvasElement;
       const map = h('canvas', { class: 'units-map', 'aria-hidden': 'true' }) as HTMLCanvasElement;
       const m = ok ? mapsNow() : null;
-      if (ok) drawScatter(scatter, s!.top.slice(0, CARD_TOP));
-      if (m) {
-        const sc = m.scales[u];
-        paintMap(map, m.cols[u], MAP_RES, sc.signed, sc.max);
-        empty.hidden = true;
-      } else {
-        map.hidden = true;
-        empty.textContent = scanning ? 'Scanning…' : 'Not yet';
-      }
-      left = h('span', { class: 'units-fig' }, ok ? scatter : h('span', { class: 'units-scatter is-blank' }));
-      right = h('span', { class: 'units-fig' }, h('span', { class: 'units-synth' }, map, empty));
+      if (ok) drawScatter(scatter, s!.top.slice(0, CARD_POINTS));
+      if (m) paintMap(map, m.cols[u], MAP_RES, m.scales[u].signed, m.scales[u].max);
+      examples = ok ? tile('', scatter) : tile('');
+      answer = m ? tile('', map) : tile('');
     } else {
-      const mosaic = h('span', { class: 'units-mosaic' });
-      if (ok) for (const hit of s!.top.slice(0, CARD_TOP)) mosaic.append(hitCanvas(hit));
-      else for (let i = 0; i < CARD_TOP; i++) mosaic.append(h('span', { class: 'units-px is-blank' }));
+      examples = tile('units-mosaic', ...(ok ? s!.top.slice(0, CARD_IMAGES).map(hitCanvas) : []));
+      answer = tile('units-synth');
       const su = synth()?.units.get(u);
-      if (su) {
-        paintSynth(synthC, su.x);
-        empty.hidden = true;
-      } else synthC.hidden = true;
-      left = h('span', { class: 'units-fig' }, mosaic);
-      right = h('span', { class: 'units-fig' }, h('span', { class: 'units-synth' }, synthC, empty));
+      if (su) paintSynth(answer, su.x);
     }
-    const sel = selectedUnit() === u;
     const cover = s ? coverText(kind, s) : '';
     const dead = !!s && isDead(kind, s);
     const label = s
@@ -581,20 +607,20 @@ export function mountUnits(): void {
       : `${name}. Show details.`;
     const btn = h(
       'button',
-      { type: 'button', class: `units-card${dead ? ' is-dead' : ''}`, 'aria-pressed': String(sel), 'aria-label': label, 'data-unit': String(u) },
+      { type: 'button', class: `units-card${dead ? ' is-dead' : ''}`, 'aria-pressed': String(shownUnit() === u), 'aria-label': label, 'data-unit': String(u) },
       h('span', { class: 'units-card-head' }, h('span', { class: 'units-card-title' }, name), h('span', { class: 'units-card-mean' }, s ? `mean ${fix2(s.mean)}` : '')),
-      h('span', { class: 'units-card-body' }, left, right),
-      h('span', { class: 'units-card-foot' }, s ? cover : scanning ? 'Scanning…' : 'Not scanned yet'),
+      h('span', { class: 'units-card-body' }, examples, answer),
+      h('span', { class: 'units-card-foot' }, cover),
     ) as HTMLButtonElement;
     btn.addEventListener('click', () => {
       select(layer, u);
       revealDetail();
     });
-    cards.set(u, { btn, synth: synthC, empty });
+    cards.set(u, { btn, synth: answer });
     return btn;
   };
 
-  /** The line above the cards that says what each card shows. */
+  /** What a card shows. "Then", not "right": the two pictures stand side by side or one above the other. */
   const keyText = () => {
     const kind = kindOf(layer);
     const what = nounOf(kind);
@@ -603,11 +629,11 @@ export function mountUnits(): void {
       const d = store.data;
       const plane = d?.points ? planeOf(d) : null;
       const scale = signedAct(kind, actOf(layer)) ? ' Red is positive, blue negative.' : ' Darker is stronger.';
-      t = `Each card: the 9 test points that excite the ${what} most, in their class colours among the rest (left), and its response over ${plane ? planeText(plane) : 'the input plane'} (right).${scale}`;
+      t = `Each card: the ${CARD_POINTS} test points that excite the ${what} most, in their class colours among the rest, then its response over ${plane ? planeText(plane) : 'the input plane'}.${scale}`;
     } else {
       const f = kind === 'conv' ? field() : null;
       const patch = f && f.cropSide < f.side ? `the ${f.cropSide}×${f.cropSide} patches of ` : '';
-      t = `Each card: ${patch}the 9 test ${many()} that excite the ${what} most (left), and an input synthesised from ${blankWords()} to excite it (right).`;
+      t = `Each card: ${patch}the ${CARD_IMAGES} test ${many()} that excite the ${what} most, then an input synthesised from ${blankWords()} to excite it.`;
     }
     const res = scan && scan.result.block === layer ? scan.result : null;
     const deadUnits = res ? res.units.map((s, u) => (isDead(kind, s) ? u : -1)).filter((u) => u >= 0) : [];
@@ -617,37 +643,42 @@ export function mountUnits(): void {
   };
 
   const renderCards = () => {
+    const focused = grid.contains(document.activeElement) ? Number((document.activeElement as HTMLElement).dataset.unit) : null;
     clear(grid);
     cards.clear();
     const n = countOf(layer);
     const shown = showAll ? n : Math.min(n, CARD_LIMIT);
     for (let u = 0; u < shown; u++) grid.append(card(u));
+    // Few cards are large, many are small, so that they end near the foot of the page (unitsView.css).
+    grid.dataset.size = shown <= 3 ? 'l' : shown <= 8 ? 'm' : shown <= 16 ? 's' : 'xs';
     gridKey.textContent = keyText();
     more.hidden = n <= CARD_LIMIT;
     more.textContent = showAll ? `Show the first ${CARD_LIMIT}` : `Show all ${n}`;
+    if (focused !== null) cards.get(focused)?.btn.focus({ preventScroll: true });
     renderNote();
   };
 
   const renderNote = () => {
-    if (!store.valid) gridNote.textContent = 'Fix the architecture in 01 to see what its units respond to.';
+    if (!store.valid) gridNote.textContent = 'Fix the network in Architecture to see what its units respond to.';
     else if (scanError) gridNote.textContent = `The scan failed: ${scanError}`;
     else if (!store.data) gridNote.textContent = `Waiting for ${store.info.name} to load…`;
     else gridNote.textContent = '';
     gridNote.hidden = !gridNote.textContent;
-    layout.hidden = !store.valid;
+    main.hidden = page.hidden = !store.valid;
   };
 
   const syncPressed = () => {
-    const sel = selectedUnit();
-    for (const [u, c] of cards) c.btn.setAttribute('aria-pressed', String(u === sel));
+    const shown = shownUnit();
+    for (const [u, c] of cards) c.btn.setAttribute('aria-pressed', String(u === shown));
   };
 
-  /** On a stacked layout the panel sits below the grid; bring it into view after a click. */
+  /** Where the page lies below the cards, a click on a card brings it into view. */
   const revealDetail = () => {
-    const r = detail.getBoundingClientRect();
+    const r = page.getBoundingClientRect();
+    if (r.left > main.getBoundingClientRect().left + 1) return; // beside the cards, where it stays in view
     const bar = document.getElementById('bar')?.getBoundingClientRect().bottom ?? 0;
     if (r.top >= bar && r.top <= window.innerHeight * 0.7) return;
-    window.scrollTo({ top: window.scrollY + r.top - bar - 12, behavior: 'smooth' });
+    window.scrollTo({ top: window.scrollY + r.top - bar, behavior: 'smooth' });
   };
 
   // ── Detail panel ──
@@ -657,7 +688,7 @@ export function mountUnits(): void {
   /** Re-renders the probe line's text only (no forward pass); set while a histogram is shown. */
   let probeText: (() => void) | null = null;
   let probeDirty = false;
-  let detailSynth: { unit: number; canvas: HTMLCanvasElement; text: HTMLElement; empty: HTMLElement } | null = null;
+  let detailSynth: { unit: number; tile: HTMLElement; text: HTMLElement } | null = null;
 
   const digitButton = (hit: Hit, showBox: boolean): HTMLElement => {
     const d = store.data!;
@@ -714,7 +745,7 @@ export function mountUnits(): void {
         title: `Test point #${i} · ${className(y)} · (${coords.join(', ')}) · response ${num(hit.value, 3)}`,
         'aria-label': `Use test point ${i}, ${lowerFirst(className(y))} at ${coords.join(', ')}, with response ${num(hit.value, 3)}, as the network input`,
       },
-      h('i', { class: 'units-point-dot', style: { background: classColor(y) } }),
+      markSvg(y, 'train', { size: 14 }),
       h('span', { class: 'units-point-cls' }, store.info.glyphs[y] ?? String(y)),
       h('span', { class: 'units-point-id' }, `#${i}`),
       h('span', { class: 'units-point-xy' }, `(${coords.join(', ')})`),
@@ -742,10 +773,10 @@ export function mountUnits(): void {
   const probeSentence = (s: UnitSummary, v: number | null): string => {
     const p = store.probe;
     if (!p || v === null) {
-      if (pts()) return 'No input selected. Click a point above or on the map, or pick one in 03 Decision boundary.';
+      if (pts()) return 'No input selected. Click a point above or on the map, or pick one in Decision boundary.';
       return isMnist()
-        ? 'No input selected. Click a digit above, or pick or draw one in 02 Network or 03 Draw.'
-        : `No input selected. Click ${article(one())} ${one()} above, or pick one in 07 Data.`;
+        ? 'No input selected. Click a digit above, or pick or draw one in Network or Draw.'
+        : `No input selected. Click ${article(one())} ${one()} above, or pick one in Data.`;
     }
     let t = `Current input, ${lowerFirst(p.caption)}: ${num(v, 3)}, ${rankPhrase(rankIn(s.sorted, v), one())}.`;
     if (scan && !isCurrent(scan.stamp)) t += ` Measured with the weights at step ${int(scan.stamp.step)}, as the scan was.`;
@@ -764,13 +795,13 @@ export function mountUnits(): void {
     const draw = () => {
       if (!box.isConnected) return;
       const p = palette();
-      const w = Math.max(240, box.clientWidth);
-      const H = 156;
+      const w = Math.max(160, box.clientWidth);
+      const H = 190;
       const ctx = fitCanvas(canvas, w, H);
-      const L = 40;
-      const R = 12;
-      const T = 20;
-      const B = 34;
+      const L = 34;
+      const R = 4;
+      const T = 38;
+      const B = 40;
       const pw = w - L - R;
       const ph = H - T - B;
       const { lo, hi, counts } = s.hist;
@@ -778,7 +809,7 @@ export function mountUnits(): void {
       const yTop = max <= 5 ? max : Math.ceil(max / (max > 100 ? 50 : 10)) * (max > 100 ? 50 : 10);
       const ty = (c: number) => T + ph * (1 - c / yTop);
       const tx = (v: number) => L + ((v - lo) / (hi - lo)) * pw;
-      ctx.font = `400 10px ${MONO}`;
+      ctx.font = `500 11px ${SANS}`;
       ctx.lineWidth = 1;
       // y grid: 0, middle, top
       ctx.textAlign = 'right';
@@ -795,10 +826,11 @@ export function mountUnits(): void {
       }
       ctx.textAlign = 'left';
       ctx.textBaseline = 'alphabetic';
-      ctx.fillText(many(), 0, 10);
+      ctx.font = `500 13px ${SANS}`;
+      ctx.fillText(cap(many()), 0, 11);
       // bars
       const bw = pw / counts.length;
-      ctx.fillStyle = p.ink2;
+      ctx.fillStyle = css(barColour());
       counts.forEach((c, i) => {
         if (!c) return;
         const y = ty(c);
@@ -809,6 +841,7 @@ export function mountUnits(): void {
       // x ticks: the range ends, and 0 when it lies inside
       const ticks = [lo, hi];
       if (lo < 0 && hi > 0 && tx(0) - L > 36 && L + pw - tx(0) > 36) ticks.push(0);
+      ctx.font = `500 11px ${SANS}`;
       ctx.textBaseline = 'top';
       for (const v of ticks) {
         const x = Math.round(tx(v)) + 0.5;
@@ -820,20 +853,21 @@ export function mountUnits(): void {
       }
       ctx.fillStyle = p.muted;
       ctx.textAlign = 'center';
-      ctx.fillText('response', L + pw / 2, T + ph + 18);
+      ctx.font = `500 13px ${SANS}`;
+      ctx.fillText('Response', L + pw / 2, T + ph + 22);
       // current input
       const pv = probeResponse(u);
       let px: number | null = null;
       if (pv !== null) {
         px = Math.max(L, Math.min(L + pw, tx(pv)));
-        ctx.fillStyle = p.accent;
-        ctx.fillRect(Math.round(px) - 1, T - 6, 2, ph + 6);
         ctx.fillStyle = p.ink;
+        ctx.fillRect(Math.round(px) - 1.5, T - 14, 3, ph + 14);
+        ctx.font = `700 13px ${SANS}`;
         ctx.textBaseline = 'alphabetic';
-        const label = pv < lo || pv > hi ? `this input ${num(pv, 2)} (off scale)` : 'this input';
+        const label = pv < lo || pv > hi ? `This input: ${num(pv, 2)}, off scale` : 'This input';
         const tw = ctx.measureText(label).width;
-        ctx.textAlign = px + 6 + tw > L + pw ? 'right' : 'left';
-        ctx.fillText(label, ctx.textAlign === 'right' ? px - 6 : px + 6, T - 2);
+        ctx.textAlign = px + 7 + tw > L + pw ? 'right' : 'left';
+        ctx.fillText(label, ctx.textAlign === 'right' ? px - 7 : px + 7, T - 5);
       }
       geo = { L, T, pw, ph, probe: pv, px };
       text();
@@ -892,7 +926,7 @@ export function mountUnits(): void {
         h(
           'div',
           { class: `units-label-row${c === max ? ' is-max' : ''}`, title: `${c} of the top ${n} are labelled ${lowerFirst(className(k))}` },
-          h('i', { class: 'units-label-swatch', style: { background: classColor(k) } }),
+          pts() ? markSvg(k, 'train', { size: 14 }) : h('i', { class: 'units-label-swatch', style: { background: `var(--cat-${k % 10})` } }),
           h('span', { class: 'units-label-name' }, className(k)),
           h('span', { class: 'units-label-hbar' }, h('span', { style: { width: `${(c / max) * 100}%` } })),
           h('span', { class: 'units-label-n' }, String(c)),
@@ -933,7 +967,7 @@ export function mountUnits(): void {
       if (!m) return;
       const plane = m.plane;
       const sc = m.scales[u];
-      const S = Math.max(180, Math.min(340, box.clientWidth || 300));
+      const S = Math.max(180, Math.min(560, box.clientWidth || 300));
       const ctx = fitCanvas(canvas, S, S);
       const p = palette();
       const r = plane.r;
@@ -943,17 +977,14 @@ export function mountUnits(): void {
       ctx.drawImage(tex, 0, 0, S, S);
       const tx = (v: number) => ((v + r) / (2 * r)) * S;
       const ty = (v: number) => ((r - v) / (2 * r)) * S;
-      // Axes through the origin.
-      ctx.fillStyle = p.hair;
-      ctx.globalAlpha = 0.8;
-      ctx.fillRect(Math.round(tx(0)), 0, 1, S);
-      ctx.fillRect(0, Math.round(ty(0)), S, 1);
-      ctx.globalAlpha = 1;
+      drawCross(ctx, { x: 0, y: 0, w: S, h: S }, r, S, S, plane.axes);
       // Every test point, faint; points far from a 3-D slice fainter still.
       const slab = slabWidth(r);
       const off = plane.dims === 3 ? 3 - plane.axes[0] - plane.axes[1] : -1;
       const n = d.testY.length;
       const pp = d.points!;
+      ctx.strokeStyle = p.surface;
+      ctx.lineWidth = 2;
       for (let i = 0; i < n; i++) {
         if (strong.has(i)) continue;
         const [x, y] = pointUV(d, i, plane);
@@ -961,41 +992,36 @@ export function mountUnits(): void {
         ctx.globalAlpha = near ? 0.75 : 0.3;
         ctx.fillStyle = classColor(d.testY[i]);
         ctx.beginPath();
-        ctx.arc(tx(x), ty(y), 1.8, 0, 2 * Math.PI);
+        ctx.arc(tx(x), ty(y), 2.4, 0, 2 * Math.PI);
+        ctx.stroke();
         ctx.fill();
       }
       ctx.globalAlpha = 1;
       for (const hit of [...s.top.slice(0, TOP_K)].reverse()) {
         const [x, y] = pointUV(d, hit.index, plane);
-        drawMark(ctx, d.testY[hit.index], 'train', tx(x), ty(y), 4.2, { color: classColor(d.testY[hit.index]), ink: p.ink, surface: p.surface });
+        // A halo of paper: a red square on a red region is still a mark.
+        ctx.beginPath();
+        traceMark(ctx, d.testY[hit.index], tx(x), ty(y), 5.5);
+        ctx.lineWidth = 4;
+        ctx.strokeStyle = p.surface;
+        ctx.stroke();
+        drawMark(ctx, d.testY[hit.index], 'train', tx(x), ty(y), 5.5, { color: classColor(d.testY[hit.index]), ink: p.ink, surface: p.surface });
       }
       // The current input.
       const c = store.probe?.coords;
       if (c && c.length === plane.dims) {
         const faint = off >= 0 && Math.abs(c[off] - (plane.fixedAt[off] ?? 0)) > slab;
-        probeCross(ctx, tx(c[plane.axes[0]]), ty(c[plane.axes[1]]), 5, p.accent, p.surface, faint);
+        probeCross(ctx, tx(c[plane.axes[0]]), ty(c[plane.axes[1]]), 7, p.ink, p.surface, faint);
       }
-      // Frame and axis names.
-      ctx.strokeStyle = p.ink;
-      ctx.lineWidth = 1;
-      ctx.strokeRect(0.5, 0.5, S - 1, S - 1);
-      ctx.font = `500 10px ${MONO}`;
-      ctx.fillStyle = p.ink;
-      ctx.textBaseline = 'bottom';
-      ctx.textAlign = 'right';
-      ctx.fillText(`${axisName(plane.axes[0])} →`, S - 4, S - 3);
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'top';
-      ctx.fillText(`↑ ${axisName(plane.axes[1])}`, 4, 4);
       geo = { S, r, plane };
 
       // Colour bar: −max … max for signed maps, 0 … max otherwise.
       const BW = 120;
-      const bctx = fitCanvas(scaleBar, BW, 8);
+      const bctx = fitCanvas(scaleBar, BW, 10);
       for (let k = 0; k < BW; k++) {
         const t = k / (BW - 1);
         bctx.fillStyle = css(sc.signed ? diverging(2 * t - 1, rgb) : sequential(t, rgb));
-        bctx.fillRect(k, 0, 1, 8);
+        bctx.fillRect(k, 0, 1, 10);
       }
       lo.textContent = sc.signed ? num(-sc.max, 2) : '0';
       hi.textContent = num(sc.max, 2);
@@ -1003,7 +1029,7 @@ export function mountUnits(): void {
       caption.textContent =
         plane.dims === 2
           ? `${name}’s response at every point of ${where}, ${axisName(0)} across and ${axisName(1)} up, from the scan’s weights. Filled dots are its ${Math.min(TOP_K, s.top.length)} strongest test points; the cross is the current input.`
-          : `${name}’s response over ${where} (move the slice in 03), from the scan’s weights. Test points are projected onto it, faint when far from the slice; filled dots are the ${Math.min(TOP_K, s.top.length)} strongest.`;
+          : `${name}’s response over ${where} (move it in Decision boundary), from the scan’s weights. Test points are projected onto it, faint when far from the slice; filled dots are the ${Math.min(TOP_K, s.top.length)} strongest.`;
       canvas.setAttribute(
         'aria-label',
         `Response map of ${name} over ${where}: values from ${num(sc.lo, 2)} to ${num(sc.hi, 2)}, ${sc.signed ? 'red positive and blue negative' : 'darker for stronger responses'}. The ${Math.min(TOP_K, s.top.length)} strongest test points are drawn filled.`,
@@ -1061,10 +1087,16 @@ export function mountUnits(): void {
     });
     detailDraws.push(draw);
     requestAnimationFrame(draw);
-    return h('div', { class: 'units-block units-plane-block' }, h('p', { class: 'sub' }, 'Response map'), box, legend, caption);
+    return h('div', { class: 'units-block units-plane-block' }, h('h4', { class: 'panel-title' }, 'Response map'), box, legend, caption);
   };
 
   const renderDetail = () => {
+    const focused = detail.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.index : undefined;
+    fillDetail();
+    if (focused !== undefined) detail.querySelector<HTMLElement>(`[data-index="${focused}"]`)?.focus({ preventScroll: true });
+  };
+
+  const fillDetail = () => {
     clear(detail);
     detailDraws = [];
     probeText = null;
@@ -1072,153 +1104,107 @@ export function mountUnits(): void {
     detailSynth = null;
     if (scan) detail.dataset.step = String(scan.stamp.step);
     else delete detail.dataset.step;
-    const u = selectedUnit();
+    const u = shownUnit();
     const kind = kindOf(layer);
-    const what = nounOf(kind);
-    if (u === null) {
-      detail.append(
-        h('p', { class: 'sub' }, 'Details'),
-        h(
-          'p',
-          { class: 'hint' },
-          pts()
-            ? `Pick ${article(what)} ${what} to see the 16 test points that excite it most, the 8 that excite it least, its response over ${store.data?.points ? planeText(planeOf(store.data)) : 'the input plane'}, and how its response spreads over the test set.`
-            : `Pick ${article(what)} ${what} to see the 16 ${many()} that excite it most, the ${many()} that excite it least, how its response spreads over the test set, and its synthesised input.`,
-        ),
-      );
-      return;
-    }
     const name = unitName(kind, u);
     const s = summary(u);
     const f = kind === 'conv' ? field() : null;
     const dead = !!s && isDead(kind, s);
+    const block = (title: string, ...children: (Node | null)[]) => {
+      const el = h('div', { class: 'units-block' }, h('h4', { class: 'panel-title' }, title));
+      for (const c of children) if (c) el.append(c);
+      return el;
+    };
+
+    detail.append(h('div', { class: 'units-detail-head' }, h('h3', { class: 'part-title' }, name), h('span', { class: 'units-detail-layer' }, layerLabel(layer))));
+    if (!s) {
+      detail.append(h('p', { class: 'units-detail-wait' }, scanning ? `Scanning the test ${many()}…` : 'Not scanned yet.'), h('div', { class: 'units-detail-blank unknown' }));
+      return;
+    }
+
+    const count = scan!.result.count;
+    // The spaces are for the text alone ("Fires at 37.2% of positions"): the parts are laid out apart.
+    const kpi = (k: string, v: string, after = '') => h('div', { class: 'kpi' }, h('span', { class: 'label' }, k), ' ', h('b', null, v), after ? ' ' : null, after ? h('span', { class: 'label' }, after) : null);
+    const [coverLead, coverTail] = kind === 'conv' ? ['Fires at', 'of positions'] : kind === 'dense' ? ['Fires on', `of ${many()}`] : ['Predicted for', `of ${many()}`];
+    detail.append(
+      h(
+        'div',
+        { class: 'units-stats' },
+        dead ? kpi('Fires', 'never', pts() ? 'on a test point' : '') : kpi(coverLead, sharePct(s.coverage, 1), coverTail),
+        kpi('Mean', num(s.mean, 3)),
+        kpi('Max', num(s.top[0]?.value ?? NaN, 3)),
+        pts() ? null : kpi('Sees', f && !f.whole ? `${f.size}×${f.size} px` : 'whole image'),
+      ),
+    );
+    if (dead) {
+      const map = pts() && firesOnMap(u) ? ' Its map shows where it would fire: a region no test point reaches.' : '';
+      detail.append(h('p', { class: 'units-dead' }, `Never fires on the ${int(count)} test ${many()}; ${many()} are ranked by pre-activation instead, so the first ones are the closest to firing.${map}`));
+    }
+
+    const top = s.top.slice(0, TOP_K);
+    const weak = s.bottom.slice(0, DETAIL_BOTTOM);
+    const strongTitle = dead ? `Closest to firing · top ${top.length}` : `Strongest responses · top ${top.length}`;
+    // Conv filters fire somewhere on almost every image, so their weakest images rarely switch them off.
+    const weakTitle = dead ? `Furthest from firing · bottom ${weak.length}` : allOff(weak) ? `What switches it off · weakest ${weak.length}` : `Weakest responses · bottom ${weak.length}`;
     const outName = isMnist() ? `digit ${u}` : lowerFirst(className(u));
     const responseIs =
       kind === 'conv'
-        ? `its strongest activation anywhere on the ${one()}. It fires where its pre-activation is above 0`
+        ? `Response is its strongest activation anywhere on the ${one()}. It fires where its pre-activation is above 0.`
         : kind === 'output'
-          ? `the logit for ${outName}; softmax turns the logits into probabilities. ${cap(article(one()))} ${one()} is predicted as ${isMnist() ? u : outName} when this logit is the largest of the ${countOf(layer)}`
-          : 'its activation. It fires when its pre-activation is above 0';
+          ? `Response is the logit for ${outName}; softmax turns the logits into probabilities. ${cap(article(one()))} ${one()} is predicted as ${isMnist() ? u : outName} when this logit is the largest of the ${countOf(layer)}.`
+          : 'Response is its activation. It fires when its pre-activation is above 0.';
+    const click = `Click any ${one()} to make it the network’s input.`;
 
-    const head = h('div', { class: 'units-detail-head' }, h('h3', { class: 'panel-title' }, name), h('span', { class: 'units-detail-layer' }, layerLabel(layer)));
-    detail.append(head);
-    if (!s) {
-      detail.append(h('p', { class: 'hint' }, scanning ? `Scanning the test ${many()}…` : 'Not scanned yet.'));
-    } else {
-      const count = scan!.result.count;
-      const kv = (k: string, v: string, after = '') => h('span', null, `${k} `, h('b', null, v), after);
-      const [coverLead, coverTail] =
-        kind === 'conv' ? ['fires at', ' of positions'] : kind === 'dense' ? ['fires on', ` of ${many()}`] : ['predicted for', ` of ${many()}`];
-      detail.append(
-        h(
-          'div',
-          { class: 'units-stats' },
-          kv('mean', num(s.mean, 3)),
-          kv('max', num(s.top[0]?.value ?? NaN, 3)),
-          dead ? h('span', null, h('b', null, pts() ? 'never fires on a test point' : 'never fires')) : kv(coverLead, sharePct(s.coverage, 1), coverTail),
-          pts() ? null : kv('sees', f && !f.whole ? `${f.size}×${f.size} px` : 'whole image'),
-        ),
-        h(
-          'p',
-          { class: 'hint' },
-          dead
-            ? `Never fires on the ${int(count)} test ${many()}; ${many()} are ranked by pre-activation instead, so the first ones are the closest to firing.${pts() && firesOnMap(u) ? ' Its map shows where it would fire: a region no test point reaches.' : ''} Click any ${one()} to make it the network’s input.`
-            : `Response is ${responseIs}. Click any ${one()} to make it the network’s input.`,
-        ),
-      );
-      const weak = s.bottom.slice(0, DETAIL_BOTTOM);
-      const strongTitle = dead ? `Closest to firing · top ${Math.min(TOP_K, s.top.length)}` : `Strongest responses · top ${Math.min(TOP_K, s.top.length)}`;
-      // Conv filters fire somewhere on almost every image, so their weakest images rarely switch them off.
-      const weakTitle = dead ? `Furthest from firing · bottom ${weak.length}` : allOff(weak) ? `What switches it off · weakest ${weak.length}` : `Weakest responses · bottom ${weak.length}`;
-      if (pts()) {
-        detail.append(planeMap(s, u, kind));
-        detail.append(
-          h(
-            'div',
-            { class: 'units-pair units-point-pair' },
-            h('div', { class: 'units-block' }, h('p', { class: 'sub' }, strongTitle), h('div', { class: 'units-points' }, ...s.top.slice(0, TOP_K).map(pointButton))),
-            h('div', { class: 'units-block' }, h('p', { class: 'sub units-weak-title' }, weakTitle), h('div', { class: 'units-points' }, ...weak.map(pointButton))),
-          ),
-        );
-      } else {
-        const strongest = h('div', { class: 'units-digits' }, ...s.top.slice(0, TOP_K).map((hit) => digitButton(hit, true)));
-        const weakest = h('div', { class: 'units-digits' }, ...weak.map((hit) => digitButton(hit, true)));
-        const boxNote = !f
-          ? null
-          : f.whole
-            ? 'The box marks the pixels the filter sees from the position where it fired hardest.'
-            : `The box marks the ${f.size}×${f.size} patch where the filter fired hardest.`;
-        detail.append(
-          h('div', { class: 'units-block' }, h('p', { class: 'sub' }, strongTitle), boxNote ? h('p', { class: 'hint units-box-note' }, h('i', { class: 'units-swatch-box' }), boxNote) : null, strongest),
-          h('div', { class: 'units-block' }, h('p', { class: 'sub units-weak-title' }, weakTitle), weakest),
-        );
-      }
-      probeLine = h('p', { class: 'hint units-probe', 'aria-live': 'polite' });
-      detail.append(
-        h(
-          'div',
-          { class: 'units-block' },
-          h('p', { class: 'sub' }, `Response across ${int(count)} test ${many()}`),
-          histogram(s, u, kind),
-          h(
-            'div',
-            { class: 'legend units-legend' },
-            h('span', { class: 'legend-item' }, h('i', { class: 'units-swatch-bar' }), `Test ${many()} per bin`),
-            h('span', { class: 'legend-item' }, h('i', { class: 'units-swatch-line' }), 'Current input'),
-          ),
-          probeLine,
-        ),
-      );
+    const n = Math.min(TOP_LABELS, count);
+    const names = isMnist() ? undefined : store.info.classes;
+    const labels = block(dead ? `Labels of the ${n} closest to firing` : `Labels of the top ${n}`, names ? labelRows(s.labelCounts) : labelBars(s.labelCounts), h('p', { class: 'hint units-label-sum' }, labelSummary(s.labelCounts, names)));
+    probeLine = h('p', { class: 'hint units-probe', 'aria-live': 'polite' });
+    const spread = block(
+      `All ${int(count)} responses`,
+      histogram(s, u, kind),
+      probeLine,
+      h('p', { class: 'hint' }, responseIs),
+    );
+
+    if (pts()) {
+      const list = (title: string, cls: string, hits: Hit[]) => {
+        const b = block(title, h('div', { class: 'units-points' }, ...hits.map(pointButton)));
+        b.classList.add(cls);
+        return b;
+      };
+      const strongest = list(strongTitle, 'units-strong', top);
+      strongest.append(h('p', { class: 'hint' }, click));
+      const weakest = list(weakTitle, 'units-weak', weak);
+      weakest.querySelector('.panel-title')!.classList.add('units-weak-title');
+      detail.append(h('div', { class: 'units-pair' }, planeMap(s, u, kind), strongest, spread, h('div', { class: 'units-stack' }, weakest, labels)));
+      return;
     }
 
-    // Labels and synthesised input side by side when there is room.
-    const pair = h('div', { class: 'units-pair' });
-    if (s) {
-      const n = Math.min(TOP_LABELS, scan!.result.count);
-      const names = isMnist() ? undefined : store.info.classes;
-      pair.append(
-        h(
-          'div',
-          { class: 'units-block' },
-          h('p', { class: 'sub' }, dead ? `Labels of the ${n} closest to firing` : `Labels of the top ${n}`),
-          h('p', { class: 'units-label-sum' }, labelSummary(s.labelCounts, names)),
-          names ? labelRows(s.labelCounts) : labelBars(s.labelCounts),
-        ),
-      );
-    }
-    if (!pts()) {
-      const st = synth();
-      const su = st?.units.get(u);
-      const canvas = h('canvas', { class: 'units-px', role: 'img', 'aria-label': `Input synthesised to excite ${name}` }) as HTMLCanvasElement;
-      const empty = h('span', { class: 'units-synth-empty' }, 'Not yet');
-      if (su) {
-        paintSynth(canvas, su.x);
-        empty.hidden = true;
-      } else canvas.hidden = true;
-      const text = h('p', { class: 'hint' }, synthText(st, su, kind));
-      pair.append(
-        h(
-          'div',
-          { class: 'units-block' },
-          h('p', { class: 'sub' }, 'Synthesised input'),
-          h('div', { class: 'units-synth units-synth-large' }, canvas, empty),
-          f
-            ? h(
-                'p',
-                { class: 'hint' },
-                f.cropSide < f.side
-                  ? `Cropped to the ${f.cropSide}×${f.cropSide} patch the filter sees at the centre of the image.`
-                  : f.whole
-                    ? 'The filter at the centre of its map sees the whole image.'
-                    : `The filter at the centre of its map sees a ${f.size}×${f.size} patch; pixels outside it stay blank.`,
-              )
-            : null,
-          text,
-        ),
-      );
-      detailSynth = { unit: u, canvas, text, empty };
-    }
-    if (pair.childElementCount) detail.append(pair);
+    const boxNote = !f
+      ? null
+      : f.whole
+        ? 'The box marks the pixels the filter sees from the position where it fired hardest.'
+        : `The box marks the ${f.size}×${f.size} patch where the filter fired hardest.`;
+    const weakest = block(weakTitle, h('div', { class: 'units-digits' }, ...weak.map((hit) => digitButton(hit, true))), h('p', { class: 'hint' }, `${boxNote ? `${boxNote} ` : ''}${click}`));
+    weakest.querySelector('.panel-title')!.classList.add('units-weak-title');
+    const st = synth();
+    const su = st?.units.get(u);
+    const big = tile('units-synth units-synth-large');
+    if (su) paintSynth(big, su.x, name);
+    const text = h('p', { class: 'hint' }, synthText(st, su, kind));
+    const seen = !f
+      ? null
+      : f.cropSide < f.side
+        ? `Cropped to the ${f.cropSide}×${f.cropSide} patch the filter sees at the centre of the image.`
+        : f.whole
+          ? 'The filter at the centre of its map sees the whole image.'
+          : `The filter at the centre of its map sees a ${f.size}×${f.size} patch; pixels outside it stay blank.`;
+    detailSynth = { unit: u, tile: big, text };
+    detail.append(
+      block(strongTitle, h('div', { class: 'units-digits' }, ...top.map((hit) => digitButton(hit, true)))),
+      weakest,
+      h('div', { class: 'units-trio' }, spread, labels, block('Synthesised input', big, text, seen ? h('p', { class: 'hint' }, seen) : null)),
+    );
   };
 
   // ── Synthesis (image datasets) ──
@@ -1233,7 +1219,7 @@ export function mountUnits(): void {
         ? 'Each card maps the unit’s response over the input plane.'
         : plane.dims === 2
           ? `Each card maps the unit’s response over ${planeText(plane)}, ${axisName(0)} across and ${axisName(1)} up.`
-          : `Each card maps the unit’s response over ${planeText(plane)}; move the slice in 03 Decision boundary.`;
+          : `Each card maps the unit’s response over ${planeText(plane)}; move the slice in Decision boundary.`;
       return;
     }
     const s = synth();
@@ -1259,15 +1245,9 @@ export function mountUnits(): void {
     const su = s?.units.get(u);
     if (!su) return;
     const c = cards.get(u);
-    if (c) {
-      paintSynth(c.synth, su.x);
-      c.synth.hidden = false;
-      c.empty.hidden = true;
-    }
+    if (c) paintSynth(c.synth, su.x);
     if (detailSynth && detailSynth.unit === u) {
-      paintSynth(detailSynth.canvas, su.x);
-      detailSynth.canvas.hidden = false;
-      detailSynth.empty.hidden = true;
+      paintSynth(detailSynth.tile, su.x, unitName(kindOf(layer), u));
       detailSynth.text.textContent = synthText(s, su, kindOf(layer));
     }
   };
@@ -1344,7 +1324,8 @@ export function mountUnits(): void {
     h('div', { class: 'units-controls' }, layerSlot, h('div', { class: 'units-synth-ctl' }, h('div', { class: 'units-synth-row' }, synthBtn, synthNote), synthBar.el)),
     sync.status,
     gridNote,
-    layout,
+    main,
+    page,
   );
 
   // ── Store events ──
@@ -1420,7 +1401,7 @@ export function mountUnits(): void {
   });
   store.on('dataset', renderNote);
 
-  /** A new 3-D slice in 03: recompute the maps (cheap) and repaint, once per frame, when on screen. */
+  /** A new 3-D slice in Decision boundary: recompute the maps (cheap) and repaint, once per frame, when on screen. */
   let replaneQueued = false;
   function replane() {
     if (!pts() || store.data?.points?.dims !== 3) return;
@@ -1441,7 +1422,7 @@ export function mountUnits(): void {
         const scatter = c.btn.querySelector<HTMLCanvasElement>('canvas.units-scatter');
         const s = summary(u);
         if (m && map) paintMap(map, m.cols[u], MAP_RES, m.scales[u].signed, m.scales[u].max);
-        if (s && scatter) drawScatter(scatter, s.top.slice(0, CARD_TOP));
+        if (s && scatter) drawScatter(scatter, s.top.slice(0, CARD_POINTS));
       }
       for (const draw of detailDraws) draw();
     });

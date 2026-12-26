@@ -14,11 +14,11 @@ import { onCurrentSlice, onSlice, slice, sliceAxes } from './boundary3d';
 import { $, clear, h } from './dom';
 import { drawMap, drawSample, fitCanvas, hasNegative, maxAbs, paintSample } from './draw';
 import { drawMark } from './marks';
-import { css, diverging, onThemeChange, palette, sequential, type RGB } from './theme';
+import { css, diverging, onThemeChange, palette, type RGB, SANS, sequential } from './theme';
 import { hideTip, showTip } from './tip';
 
 /**
- * Section 02: the network for one input. Image datasets show every feature map and unit as
+ * The Network section: the network for one input. Image datasets show every feature map and unit as
  * activations for the current input; point datasets show, as in the TensorFlow Playground, what
  * every feature and unit computes over the whole input plane.
  */
@@ -27,8 +27,8 @@ interface Item {
   x: number;
   y: number;
   s: number;
-  /** Height of the value label under a tile (0 = none). */
-  lab?: number;
+  /** Height of the words under a tile (0 = none). */
+  lab: number;
 }
 
 interface Hit {
@@ -50,29 +50,80 @@ function headerLines(spec: LayerSpec | null, info: DatasetInfo, frozen = false):
   return [`${spec.units} units`, `${act}${tag}`];
 }
 
-/** Fits n square items into a box, trying 1–6 sub-columns, and returns their positions. */
-function fitItems(n: number, cx: number, top: number, availW: number, availH: number, maxS: number, gap: number, minCols = 1): Item[] {
-  let best = { k: 1, s: 0 };
-  for (let k = minCols; k <= 6; k++) {
-    const rows = Math.ceil(n / k);
-    const s = Math.min(maxS, (availW - (k - 1) * gap) / k, (availH - (rows - 1) * gap) / rows);
-    if (s > best.s + 0.5) best = { k, s };
-  }
-  const { k } = best;
-  const s = Math.max(2, Math.floor(best.s));
-  const rows = Math.ceil(n / k);
-  const totalH = rows * s + (rows - 1) * gap;
-  const totalW = k * s + (k - 1) * gap;
-  const y0 = top + (availH - totalH) / 2;
-  const x0 = cx - totalW / 2;
-  const items: Item[] = [];
-  for (let i = 0; i < n; i++) {
-    const c = Math.floor(i / rows);
-    const r = i % rows;
-    items.push({ x: x0 + c * (s + gap), y: y0 + r * (s + gap), s });
-  }
-  return items;
+/** What a column of the drawing holds, and how much of the width it would like. */
+interface Want {
+  n: number;
+  share: number;
+  /** Largest tile. */
+  max: number;
+  /** Height for words under each tile. */
+  lab?: number;
+  /** One stack only: words stand beside its tiles. */
+  single?: boolean;
 }
+
+interface Col {
+  x: number;
+  w: number;
+  items: Item[];
+}
+
+/** Room for a name such as “Dense 3” in the smallest type, and a space after it. */
+const NAME = 56;
+
+/** Below this a tile is too narrow for the number under it. */
+const WORDS_FROM = 30;
+
+/** The largest tiles with which n of them fit into w × h, in as few stacks as that takes. */
+function fitTiles({ n, max, lab = 0, single }: Want, w: number, h: number): { k: number; s: number; g: number; lab: number } {
+  let best = { k: 1, s: 0, g: 6, lab: 0 };
+  for (let k = 1; k <= (single ? 1 : 12); k++) {
+    const rows = Math.ceil(n / k);
+    const g = k > 3 || rows > 20 ? 3 : 6;
+    const size = (words: number) => Math.min(max, (w - (k - 1) * g) / k, (h - (rows - 1) * g) / rows - words);
+    const words = size(lab) < WORDS_FROM && !single ? 0 : lab;
+    const s = size(words);
+    if (s > best.s + 0.5) best = { k, s, g, lab: words };
+  }
+  best.s = Math.max(3, Math.floor(best.s));
+  return best;
+}
+
+/**
+ * Lays the columns out from the left edge to the right one (less `extra`, for the words beside the
+ * last), with equal gaps for the connections between them, wider after a slim column whose name
+ * needs the room. A stack that does not fill the height is opened up a little and centred.
+ */
+function layOut(wants: Want[], W: number, extra: number, minGap: number, top: number, h: number): Col[] {
+  const end = W - extra - 1; // the frames stand 1 px around the tiles
+  const room = end - 1 - (wants.length - 1) * minGap;
+  const shares = wants.reduce((a, c) => a + c.share, 0);
+  const fits = wants.map((c) => fitTiles(c, (room * c.share) / shares, h));
+  const widths = fits.map((f) => f.k * f.s + (f.k - 1) * f.g);
+  const free = end - 1 - widths.reduce((a, b) => a + b, 0);
+  const between = widths.slice(0, -1);
+  const even = free / Math.max(1, between.length);
+  // Water level: slim columns get NAME − w, the others share what is left.
+  const slim = between.map((w) => (w + even < NAME ? NAME - w : 0));
+  const left = (free - slim.reduce((a, b) => a + b, 0)) / Math.max(1, slim.filter((v) => !v).length);
+  const gaps = left >= 0.5 * even ? slim.map((v) => v || left) : slim.map(() => even);
+  let x = 1;
+  return wants.map(({ n }, i) => {
+    const { k, s, g, lab } = fits[i];
+    const rows = Math.ceil(n / k);
+    const tall = s + lab;
+    const pitch = rows > 1 ? Math.max(tall + g, Math.min((h - tall) / (rows - 1), tall * 1.4)) : 0;
+    const y0 = top + (h - tall - (rows - 1) * pitch) / 2;
+    const col = { x, w: widths[i], items: Array.from({ length: n }, (_, j) => ({ x: x + Math.floor(j / rows) * (s + g), y: y0 + (j % rows) * pitch, s, lab })) };
+    x += widths[i] + (gaps[i] ?? 0);
+    return col;
+  });
+}
+
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+
+/** Where the tiles begin: above them stand a name and two lines. */
+const HEAD = 72;
 
 /** Signed connection strengths between the units drawn in two consecutive columns, [target][source]. */
 function strengths(b: Block): Float32Array[] {
@@ -108,46 +159,88 @@ function strengths(b: Block): Float32Array[] {
   return out;
 }
 
-const SANS = 'Archivo, "Helvetica Neue", Arial, sans-serif';
-const MONO = '"IBM Plex Mono", ui-monospace, monospace';
-
-/** Sets `ctx.font` to the largest size from `size` down to `min` at which `text` fits in `maxW`. */
-function fitFont(ctx: CanvasRenderingContext2D, text: string, weight: number, size: number, min: number, family: string, maxW: number): void {
-  ctx.font = `${weight} ${size}px ${family}`;
-  const w = ctx.measureText(text).width;
-  if (w <= maxW) return;
-  ctx.font = `${weight} ${Math.max(min, Math.floor((size * maxW * 2) / w) / 2)}px ${family}`;
+/** Sets `ctx.font` to the largest size from `size` down to `min` at which `text` fits in `maxW`; false when none does. */
+function fitFont(ctx: CanvasRenderingContext2D, text: string, weight: number, size: number, min: number, maxW: number): boolean {
+  for (let px = size; px >= min; px -= 0.5) {
+    ctx.font = `${weight} ${px}px ${SANS}`;
+    if (ctx.measureText(text).width <= maxW) return true;
+  }
+  return false;
 }
 
 /**
- * Draws a column header: layer name and two caption lines, underlined when selected. Text shrinks
- * a little to stay within `maxW` (narrow columns on phones), so neighbouring headers never touch.
+ * The head of a column, flush with its left edge: the layer's name and two lines, under a bar when
+ * it is the selected one. In a narrow column the words shrink a little, then lose their last part.
  */
-function drawHeader(ctx: CanvasRenderingContext2D, cx: number, name: string, lines: [string, string], selected: boolean, maxW = Infinity): void {
+function drawHeader(ctx: CanvasRenderingContext2D, x: number, name: string, lines: [string, string], selected: boolean, maxW: number): void {
   const p = palette();
-  ctx.textAlign = 'center';
+  ctx.textAlign = 'left';
   ctx.textBaseline = 'alphabetic';
   ctx.fillStyle = selected ? p.accent : p.ink;
-  fitFont(ctx, name, 800, 13, 10.5, SANS, maxW);
-  ctx.fillText(name, cx, 16);
+  if (!fitFont(ctx, name, 800, 15, 11, maxW)) name = name.replace(/^(\w)\w* (\d+)$/, '$1$2');
+  ctx.fillText(name, x, 20);
+  if (selected) ctx.fillRect(x, 0, Math.min(maxW, ctx.measureText(name).width), 4);
   ctx.fillStyle = p.muted;
-  fitFont(ctx, lines[0], 400, 10.5, 8.5, MONO, maxW);
-  ctx.fillText(lines[0], cx, 31);
-  let second = lines[1];
-  fitFont(ctx, second, 400, 10.5, 8.5, MONO, maxW);
-  // In a narrow column the hatching alone marks a frozen layer (the legend explains it).
-  if (ctx.measureText(second).width > maxW && second.endsWith(' · frozen')) {
-    second = second.slice(0, -' · frozen'.length);
-    fitFont(ctx, second, 400, 10.5, 8.5, MONO, maxW);
-  }
-  ctx.fillText(second, cx, 44);
-  if (selected) {
-    ctx.fillStyle = p.accent;
-    ctx.fillRect(cx - 18, 51, 36, 3);
-  }
+  lines.forEach((line, i) => {
+    while (!fitFont(ctx, line, 400, 13, 11, maxW) && line.includes(' · ')) line = line.slice(0, line.lastIndexOf(' · '));
+    if (ctx.measureText(line).width <= maxW) ctx.fillText(line, x, 38 + 16 * i);
+  });
 }
 
-/** Hatches a frozen layer's column, as 01 hatches its card: its weights stay as they are. */
+/** Not known yet: the even screen of dots that the poster starts from (.unknown in styles.css). */
+function screen(ctx: CanvasRenderingContext2D, { x, y, s }: Item): void {
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(x, y, s, s);
+  ctx.clip();
+  ctx.beginPath();
+  for (let r = 0; 4 * r < s; r++) {
+    for (let c = r % 2; 4 * c < s; c += 2) {
+      ctx.moveTo(x + 4 * c + 3.4, y + 4 * r + 2);
+      ctx.arc(x + 4 * c + 2, y + 4 * r + 2, 1.4, 0, 2 * Math.PI);
+    }
+  }
+  ctx.fillStyle = palette().hair;
+  ctx.fill();
+  ctx.restore();
+}
+
+/** Frames tiles: a hairline, since a tile that is all zero is as white as the paper; ink around the selected one. */
+function frames(ctx: CanvasRenderingContext2D, items: Item[], selected: Item | null): void {
+  const p = palette();
+  ctx.beginPath();
+  for (const it of items) if (it.s >= 8) ctx.rect(it.x - 0.5, it.y - 0.5, it.s + 1, it.s + 1);
+  ctx.strokeStyle = p.hair;
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  if (!selected) return;
+  ctx.strokeStyle = p.ink;
+  ctx.lineWidth = 3;
+  ctx.strokeRect(selected.x - 1.5, selected.y - 1.5, selected.s + 3, selected.s + 3);
+}
+
+/** The column of the layer that Backpropagation is at: a tinted field under a bar. */
+function band(ctx: CanvasRenderingContext2D, x: number, w: number, H: number, fwd: boolean): void {
+  const p = palette();
+  ctx.fillStyle = p.hair;
+  ctx.globalAlpha = 0.4;
+  ctx.fillRect(x, 0, w, H);
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = fwd ? p.ink : p.accent;
+  ctx.fillRect(x, 0, w, 4);
+}
+
+/** Points at the true class, from the right. */
+function pointer(ctx: CanvasRenderingContext2D, x: number, y: number): void {
+  ctx.fillStyle = palette().ink;
+  ctx.beginPath();
+  ctx.moveTo(x, y);
+  ctx.lineTo(x + 7, y - 4.5);
+  ctx.lineTo(x + 7, y + 4.5);
+  ctx.fill();
+}
+
+/** Hatches a frozen layer's column, as Architecture hatches its card: its weights stay as they are. */
 function hatch(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, hgt: number): void {
   const p = palette();
   ctx.save();
@@ -221,9 +314,9 @@ export function mountNetworkView(): void {
   const caption = h('span', { class: 'probe-caption' });
   const randomBtn = h('button', { type: 'button', class: 'btn btn-sm', disabled: true }, 'Random test digit');
   const canvas = h('canvas', { role: 'img', 'aria-label': 'Network diagram with activations' }) as HTMLCanvasElement;
-  const box = h('div', { class: 'canvas-box' }, canvas);
+  const box = h('div', { class: 'canvas-box nv-box' }, canvas);
   const ramp = (signed: boolean) => {
-    const c = h('canvas', { class: 'ramp' }) as HTMLCanvasElement;
+    const c = h('canvas', { class: 'ramp', 'aria-hidden': 'true' }) as HTMLCanvasElement;
     const paint = () => {
       const ctx = fitCanvas(c, 96, 10);
       for (let i = 0; i < 96; i++) {
@@ -236,21 +329,22 @@ export function mountNetworkView(): void {
     onThemeChange(paint);
     return c;
   };
-  const legendNote = h('span', { class: 'legend-item' }, 'Lines show summed weights between units, maps and channels.');
+  const legendNote = h('p', { class: 'hint nv-note' });
+  const trueKey = h('span', { class: 'legend-item' });
   const wLabel = h('span', null, 'Weight');
   const aLabel = h('span', null, 'Activation');
   const frozenKey = h('span', { class: 'legend-item nv-frozen-key', hidden: true }, h('i', { class: 'nv-hatch', 'aria-hidden': 'true' }), 'Frozen layer');
   const legend = h(
     'div',
     { class: 'legend' },
-    h('span', { class: 'legend-item' }, wLabel, h('span', { class: 'mono' }, '−'), ramp(true), h('span', { class: 'mono' }, '+')),
-    h('span', { class: 'legend-item' }, aLabel, h('span', { class: 'mono' }, '0'), ramp(false), h('span', { class: 'mono' }, 'max')),
+    h('span', { class: 'legend-item' }, wLabel, h('span', null, '−'), ramp(true), h('span', null, '+')),
+    h('span', { class: 'legend-item' }, aLabel, h('span', null, '0'), ramp(false), h('span', null, 'max')),
+    trueKey,
     frozenKey,
-    legendNote,
   );
   const planeNote = h('p', { class: 'hint nv-plane-note', hidden: true });
   const resNote = h('p', { class: 'hint nv-res-note', hidden: true });
-  root.append(h('div', { class: 'probe-row' }, h('span', { class: 'label' }, 'Input'), strip, randomBtn, caption), planeNote, box, legend, resNote);
+  root.append(h('div', { class: 'probe-row' }, strip, h('div', { class: 'probe-pick' }, randomBtn, caption)), box, legend, legendNote, planeNote, resNote);
 
   // ── Input picker ──
   const thumbs = new Map<string, HTMLButtonElement>();
@@ -259,11 +353,12 @@ export function mountNetworkView(): void {
     thumbs.clear();
     const d = store.data;
     const info = store.info;
+    strip.classList.toggle('is-wide', info.kind === 'image');
     strip.setAttribute('aria-label', `Choose the input ${noun(info)}`);
     randomBtn.textContent = `Random test ${noun(info)}`;
     if (!d) {
       // Empty frames keep the place, so that nothing below moves when the pictures come.
-      strip.append(...info.classes.map(() => h('span', { class: 'thumb-frame', 'aria-hidden': 'true' })));
+      strip.append(...info.classes.map(() => h('span', { class: 'thumb', 'aria-hidden': 'true' }, h('i', { class: 'nv-thumb-blank unknown' }), h('span', { class: 'thumb-label' }, '\u00a0'))));
       randomBtn.disabled = true;
       return;
     }
@@ -274,17 +369,17 @@ export function mountNetworkView(): void {
       const c = document.createElement('canvas');
       let title: string;
       if (info.kind === 'points') {
-        const ctx = fitCanvas(c, 34, 34);
+        const ctx = fitCanvas(c, 44, 44);
         const p = palette();
         ctx.fillStyle = p.surface;
-        ctx.fillRect(0, 0, 34, 34);
-        // The class's own mark (shape and colour), as in 03 and 07.
-        drawMark(ctx, k, 'train', 17, 15, 6.5, { color: p.cat[k % 10], ink: p.ink, surface: p.surface });
+        ctx.fillRect(0, 0, 44, 44);
+        // The class's own mark (shape and colour), as in Decision boundary and Data.
+        drawMark(ctx, k, 'train', 22, 22, 8, { color: p.cat[k % 10], ink: p.ink, surface: p.surface });
         title = `Test point #${i} (${name})`;
       } else {
         const x = new Float32Array(d.inputSize);
         for (let j = 0; j < d.inputSize; j++) x[j] = d.testX[i * d.inputSize + j] * d.scale;
-        paintSample(c, x, d.input, 34);
+        paintSample(c, x, d.input, 2 * d.input.w); // twice its pixels: the strip scales it to its column
         title = info.id === 'mnist' ? `Test digit #${i} (a ${k})` : `Test image #${i} (${name})`;
       }
       const b = h('button', { type: 'button', class: 'thumb', title, 'aria-label': title, 'aria-pressed': 'false' }, c, h('span', { class: 'thumb-label' }, info.glyphs[k])) as HTMLButtonElement;
@@ -317,6 +412,42 @@ export function mountNetworkView(): void {
     frozenKey.hidden = !frozenNames(n).length;
   };
 
+  /** Fills the box; a network of many layers on a phone gets a wider drawing, to scroll. */
+  const size = (cols: number, wish: (w: number) => number) => {
+    const avail = box.clientWidth || 400;
+    // The section may be taller than the drawing asks for (the pad beside it is): then it grows.
+    const min = `${Math.round(wish(avail))}px`;
+    if (box.style.minHeight !== min) box.style.minHeight = min;
+    return { W: Math.max(avail, cols * 42), H: box.clientHeight };
+  };
+  /** Fields behind the columns: the layer that Backpropagation is at, and the frozen ones. */
+  const marks = (ctx: CanvasRenderingContext2D, cols: Col[], extra: number, H: number) => {
+    const last = cols.length - 1;
+    const area = (i: number): [number, number] => [cols[i].x - 8, cols[i].w + 16 + (i === last ? extra : 0)];
+    const hl = store.highlight;
+    if (hl) band(ctx, ...area(Math.min(last, hl.block + 1)), H, hl.dir === 'fwd');
+    for (let i = 0; i < last; i++) {
+      if (!store.isFrozen(i)) continue;
+      const [x, w] = area(i + 1);
+      hatch(ctx, x, HEAD - 6, w, H - HEAD + 6);
+    }
+  };
+  /** The heads of the columns; a click on one shows that layer in Weights. */
+  const heads = (ctx: CanvasRenderingContext2D, cols: Col[], extra: number, input: [string, [string, string]], info: DatasetInfo) => {
+    cols.forEach((c, i) => {
+      const w = (i < cols.length - 1 ? cols[i + 1].x : c.x + c.w + extra) - c.x - (i < cols.length - 1 ? 8 : 0);
+      if (i === 0) {
+        drawHeader(ctx, c.x, ...input, false, w);
+        return;
+      }
+      const block = i - 1;
+      const spec = i === cols.length - 1 ? null : store.spec[block];
+      const name = layerName(spec, block);
+      drawHeader(ctx, c.x, name, headerLines(spec, info, store.isFrozen(block)), store.selected === block, w);
+      hits.push({ x: c.x, y: 0, w: Math.min(w, 110), h: HEAD - 12, block, unit: null, text: `${name}: show its weights` });
+    });
+  };
+
   // ── Images ──
   const renderImages = () => {
     const p = palette();
@@ -329,11 +460,7 @@ export function mountNetworkView(): void {
     const fits = !!probe && probe.x.length === net.inputSize;
     if (fits) net.forward(probe.x);
     const named = info.id !== 'mnist';
-    const cols = blocks.length + 1;
-    const avail = box.clientWidth || 600;
-    const extra = named ? 100 : 56;
-    const W = Math.max(avail, cols * 88 + extra);
-    const H = Math.round(Math.min(680, Math.max(420, W * 0.72)));
+    const { W, H } = size(blocks.length + 1, (w) => clamp(1.1 * w, 420, 560));
     const ctx = fitCanvas(canvas, W, H);
     hits = [];
     canvas.dataset.view = 'image';
@@ -345,38 +472,26 @@ export function mountNetworkView(): void {
       `Network diagram: the ${shape.h}×${shape.w} ${shape.c === 3 ? 'colour' : 'grey'} input, the activations of every layer for it, and the output probabilities for ${K} classes.${frozen.length ? ` Frozen: ${frozen.join(', ')}.` : ''}`,
     );
 
-    const colW = (W - extra) / cols;
-    const headerH = 60;
-    const top = headerH + 10;
-    const bottom = H - 6;
-    const availH = bottom - top;
-    const centers = Array.from({ length: cols }, (_, i) => colW * (i + 0.5));
-    centers[cols - 1] -= 6;
-
-    const layouts: Item[][] = [];
-    layouts.push(fitItems(1, centers[0], top, colW * 0.78, availH, 120, 0));
-    blocks.forEach((b, i) => {
-      const cx = centers[i + 1];
-      if (b.kind === 'conv') layouts.push(fitItems(b.spec.filters, cx, top, colW * 0.74, availH, 76, 6));
-      else if (i === blocks.length - 1) layouts.push(fitItems(K, cx - 10, top, 26, availH, 26, 6));
-      else layouts.push(fitItems(b.spec.units, cx, top, colW * 0.5, availH, 22, 4));
-    });
-
-    const hl = store.highlight;
-    if (hl) {
-      const col = Math.min(cols - 1, hl.block + 1);
-      ctx.fillStyle = p.surface;
-      ctx.fillRect(centers[col] - colW / 2 + 2, 0, colW - 4 + (col === cols - 1 ? extra : 0), H);
-      ctx.fillStyle = hl.dir === 'fwd' ? p.ink : p.accent;
-      ctx.fillRect(centers[col] - colW / 2 + 2, 0, colW - 4 + (col === cols - 1 ? extra : 0), 3);
-    }
-    blocks.forEach((_b, i) => {
-      if (store.isFrozen(i)) hatch(ctx, centers[i + 1] - colW / 2 + 2, 58, colW - 4 + (i === blocks.length - 1 ? extra - 10 : 0), H - 58);
-    });
+    // Beside the output tiles: the class and how sure the network is of it.
+    const extra = named ? clamp(0.17 * W, 72, 130) : clamp(0.16 * W, 48, 130);
+    const upTo = (n: number, steps: [number, number][], more: number) => steps.find(([m]) => n <= m)?.[1] ?? more;
+    const cols = layOut(
+      [
+        { n: 1, share: 1.5, max: 190 },
+        ...blocks.map((b, i): Want => {
+          if (b.kind === 'conv') return { n: b.spec.filters, share: upTo(b.spec.filters, [[10, 1], [20, 1.6], [40, 2.1]], 2.6), max: 90 };
+          if (i === blocks.length - 1) return { n: K, share: 0.6, max: 44, single: true };
+          return { n: b.spec.units, share: upTo(b.spec.units, [[16, 0.5], [32, 0.85], [64, 1.1]], 1.6), max: 40 };
+        }),
+      ],
+      W, extra, clamp(0.07 * W, 16, 60), HEAD, H - HEAD - 4,
+    );
+    const layouts = cols.map((c) => c.items);
+    marks(ctx, cols, extra, H);
 
     // Connections run between column edges so they never cross a neighbouring map.
-    const right = layouts.map((items) => Math.max(...items.map((it) => it.x + it.s)));
-    const left = layouts.map((items) => Math.min(...items.map((it) => it.x)));
+    const left = cols.map((c) => c.x);
+    const right = cols.map((c) => c.x + c.w);
     const maxLines = 3500;
     for (let i = 0; i < blocks.length; i++) {
       const b = blocks[i];
@@ -413,8 +528,8 @@ export function mountNetworkView(): void {
               const bucket = Math.min(buckets - 1, Math.floor((a / m) * buckets));
               if (bucket !== q) continue;
               const s = src[Math.min(c, src.length - 1)];
-              ctx.moveTo(right[i] + 1, s.y + s.s / 2);
-              ctx.lineTo(left[i + 1] - 1, t.y + t.s / 2);
+              ctx.moveTo(right[i] + 2, s.y + s.s / 2);
+              ctx.lineTo(left[i + 1] - 2, t.y + t.s / 2);
               any = true;
             }
           }
@@ -428,19 +543,13 @@ export function mountNetworkView(): void {
       ctx.globalAlpha = 1;
     }
 
-    const headerX = (col: number) => (col === cols - 1 ? centers[col] + 12 : centers[col]);
-    drawHeader(ctx, headerX(0), 'Input', [`${shape.h}×${shape.w}`, shape.c === 3 ? 'colour' : 'grey'], false, colW - 8);
-    blocks.forEach((_b, i) => {
-      const spec = i === blocks.length - 1 ? null : store.spec[i];
-      drawHeader(ctx, headerX(i + 1), layerName(spec, i), headerLines(spec, info, store.isFrozen(i)), store.selected === i, colW - 8);
-    });
+    heads(ctx, cols, extra, ['Input', [`${shape.h}×${shape.w}`, shape.c === 3 ? 'colour' : 'grey']], info);
 
     // Input
     const inItem = layouts[0][0];
     if (fits) drawSample(ctx, probe!.x, shape, inItem.x, inItem.y, inItem.s, inItem.s);
-    ctx.strokeStyle = p.ink;
-    ctx.lineWidth = 1;
-    ctx.strokeRect(inItem.x - 0.5, inItem.y - 0.5, inItem.s + 1, inItem.s + 1);
+    else screen(ctx, inItem);
+    frames(ctx, [inItem], null);
     hits.push({ x: inItem.x, y: inItem.y, w: inItem.s, h: inItem.s, block: -1, unit: null, text: `Input · ${shape.h}×${shape.w}${shape.c === 3 ? ' colour' : ''} pixels\n${probe?.caption ?? ''}` });
 
     // Signed activations (tanh, linear, Leaky ReLU layers) use the red/blue ramp: the legend says so.
@@ -458,10 +567,8 @@ export function mountNetworkView(): void {
         const { h: Hh, w: Ww } = b.outShape;
         const HW = Hh * Ww;
         items.forEach((it, f) => {
-          drawMap(ctx, out, f * HW, Hh, Ww, it.x, it.y, it.s, it.s, signed, max);
-          ctx.strokeStyle = store.selected === i && store.selectedUnit === f ? p.accent : p.hair;
-          ctx.lineWidth = store.selected === i && store.selectedUnit === f ? 2 : 1;
-          ctx.strokeRect(it.x - 0.5, it.y - 0.5, it.s + 1, it.s + 1);
+          if (fits) drawMap(ctx, out, f * HW, Hh, Ww, it.x, it.y, it.s, it.s, signed, max);
+          else screen(ctx, it);
           let mx = -Infinity;
           let mean = 0;
           for (let k = 0; k < HW; k++) {
@@ -478,61 +585,54 @@ export function mountNetworkView(): void {
         const probs = net.probs;
         let best = 0;
         for (let k = 1; k < K; k++) if (probs[k] > probs[best]) best = k;
-        const barX = items[0].x + items[0].s + 8;
-        const barW = Math.max(20, W - barX - 34);
+        const s = items[0].s;
+        const nameX = items[0].x + s + 10;
+        const barX = named ? nameX : nameX + 18;
+        const barW = Math.max(12, W - barX - 13);
         items.forEach((it, k) => {
           const pk = fits ? probs[k] : 0;
           const top = k === best && fits;
-          ctx.fillStyle = css(sequential(pk));
-          ctx.fillRect(it.x, it.y, it.s, it.s);
-          ctx.strokeStyle = top ? p.accent : p.hair;
-          ctx.lineWidth = top ? 2 : 1;
-          ctx.strokeRect(it.x - 0.5, it.y - 0.5, it.s + 1, it.s + 1);
-          ctx.fillStyle = top ? p.accent : p.ink;
-          ctx.font = `${top ? 800 : 500} 12px ${MONO}`;
-          ctx.textAlign = 'right';
-          ctx.textBaseline = 'middle';
-          ctx.fillText(info.glyphs[k], it.x - 6, it.y + it.s / 2);
-          const by = named ? it.y + it.s - 6 : it.y + it.s / 2 - 3;
+          const mid = it.y + s / 2;
+          if (fits) {
+            ctx.fillStyle = css(sequential(pk));
+            ctx.fillRect(it.x, it.y, s, s);
+          } else screen(ctx, it);
+          ctx.textAlign = 'left';
+          ctx.fillStyle = top ? p.ink : p.muted;
+          const by = named ? mid + 5 : mid - 4;
           if (named) {
-            ctx.font = `${top ? 700 : 400} 10.5px ${SANS}`;
-            ctx.textAlign = 'left';
             ctx.textBaseline = 'alphabetic';
-            ctx.fillStyle = top ? p.accent : p.ink2;
-            ctx.fillText(info.classes[k], barX, it.y + 10, barW + 26);
+            fitFont(ctx, info.classes[k], top ? 800 : 500, 13, 11, barW + 13);
+            ctx.fillText(info.classes[k], nameX, mid, barW + 13);
+          } else {
+            ctx.textBaseline = 'middle';
+            ctx.font = `${top ? 800 : 500} 15px ${SANS}`;
+            ctx.fillText(info.glyphs[k], nameX, mid + 1);
           }
+          const bh = named ? 5 : 8;
           ctx.fillStyle = p.hair;
-          ctx.fillRect(barX, by, barW, named ? 5 : 6);
-          ctx.fillStyle = top ? p.accent : p.ink;
-          ctx.fillRect(barX, by, barW * pk, named ? 5 : 6);
-          if (probe?.label === k) {
-            const my = by + (named ? 2.5 : 3);
-            ctx.fillStyle = p.ink;
-            ctx.beginPath();
-            ctx.moveTo(barX + barW + 4, my);
-            ctx.lineTo(barX + barW + 10, my - 4);
-            ctx.lineTo(barX + barW + 10, my + 4);
-            ctx.fill();
-          }
+          ctx.fillRect(barX, by, barW, bh);
+          ctx.fillStyle = p.ink;
+          ctx.fillRect(barX, by, barW * pk, bh);
+          if (probe?.label === k) pointer(ctx, barX + barW + 4, by + bh / 2);
           const what = info.id === 'mnist' ? `digit ${k}` : info.classes[k];
           hits.push({
-            x: it.x - 16, y: it.y, w: barX + barW - it.x + 26, h: it.s, block: i, unit: k,
+            x: it.x, y: it.y, w: W - it.x, h: it.s, block: i, unit: k,
             text: `Output · ${what}${probe?.label === k ? ' (true label)' : ''}\nlogit ${fits ? fixed(b.z[k], 3) : '—'} · p = ${fits ? (probs[k] * 100).toFixed(1) : '—'}%${fz}`,
           });
         });
       } else {
         const z = b.z;
         items.forEach((it, j) => {
-          const v = out[j] / max;
-          ctx.fillStyle = css(signed ? diverging(v) : sequential(v));
-          ctx.fillRect(it.x, it.y, it.s, it.s);
-          const sel = store.selected === i && store.selectedUnit === j;
-          ctx.strokeStyle = sel ? p.accent : p.hair;
-          ctx.lineWidth = sel ? 2 : 1;
-          ctx.strokeRect(it.x - 0.5, it.y - 0.5, it.s + 1, it.s + 1);
+          if (fits) {
+            const v = out[j] / max;
+            ctx.fillStyle = css(signed ? diverging(v) : sequential(v));
+            ctx.fillRect(it.x, it.y, it.s, it.s);
+          } else screen(ctx, it);
           hits.push({ x: it.x, y: it.y, w: it.s, h: it.s, block: i, unit: j, text: `${name} · unit ${j + 1}\nz = ${fixed(z[j], 3)} · a = ${fixed(out[j], 3)}\nColour scale: ${signed ? '±' : '0 … '}${fixed(max, 3)}, shared by this layer${fz}` });
         });
       }
+      frames(ctx, items, store.selected === i && store.selectedUnit !== null ? (items[store.selectedUnit] ?? null) : null);
     });
     wLabel.textContent = anySigned ? 'Weight or activation' : 'Weight';
     aLabel.textContent = anySigned ? 'Activation ≥ 0' : 'Activation';
@@ -678,38 +778,6 @@ export function mountNetworkView(): void {
     ctx.drawImage(atlas, (t % atlasCols) * S + 1, Math.floor(t / atlasCols) * S + 1, T.res, T.res, it.x, it.y, it.s, it.s);
   };
 
-  /**
-   * Lays out one column of n tiles, top-aligned in a box wAvail × hAvail: as large as possible up
-   * to s0, in sub-columns when a tall stack would get too small (not for the features, whose
-   * labels sit to the left). Value labels go under tiles that are big enough to carry them.
-   */
-  const tileColumn = (n: number, cx: number, top: number, wAvail: number, hAvail: number, s0: number, labelH: number, single: boolean): Item[] => {
-    let best = { k: 1, s: 0, lab: 0, g: 6 };
-    for (let k = 1; k <= (single ? 1 : 12); k++) {
-      const rows = Math.ceil(n / k);
-      const g = k > 2 ? 3 : 6;
-      const sW = (wAvail - (k - 1) * g) / k;
-      let lab = labelH;
-      let s = Math.min(s0, sW, (hAvail - rows * (lab + g)) / rows);
-      if (s < 26) {
-        lab = 0;
-        s = Math.min(s0, sW, (hAvail - rows * g) / rows);
-      }
-      if (s > best.s + 0.5) best = { k, s, lab, g };
-    }
-    const { k, lab, g } = best;
-    const s = Math.max(4, Math.floor(best.s));
-    const rows = Math.ceil(n / k);
-    const x0 = cx - (k * s + (k - 1) * g) / 2;
-    const items: Item[] = [];
-    for (let i = 0; i < n; i++) {
-      const c = Math.floor(i / rows);
-      const r = i % rows;
-      items.push({ x: x0 + c * (s + g), y: top + r * (s + lab + g), s, lab });
-    }
-    return items;
-  };
-
   const renderPoints = () => {
     const d = store.data;
     const p = palette();
@@ -724,30 +792,28 @@ export function mountNetworkView(): void {
     hits = [];
     canvas.dataset.view = 'points';
     const T = fits ? currentTiles() : null;
+    box.classList.toggle('unknown', !T);
     if (!T) {
-      fitCanvas(canvas, box.clientWidth || 400, 200);
+      const { W, H } = size(1, (w) => clamp(1.1 * w, 420, 560));
+      fitCanvas(canvas, W, H);
       return;
     }
     paintAtlas(T);
     const F = store.features.length;
     const defs = featureDefs(T.dims, store.features);
     const counts = [F, ...blocks.map((b) => (b.kind === 'dense' ? b.spec.units : 0))];
-    const cols = counts.length;
-    const avail = box.clientWidth || 480;
-    const leftPad = 46;
-    const rightPad = avail < 420 ? 78 : 92;
-    const W = Math.max(avail, leftPad + rightPad + cols * 54);
-    const colW = (W - leftPad - rightPad) / cols;
-    const centers = Array.from({ length: cols }, (_, i) => leftPad + colW * (i + 0.5));
-    // Tiles as large as fits, up to 8 in a column; larger layers fold into sub-columns.
-    const maxN = Math.min(8, Math.max(...counts));
-    const s0 = Math.max(18, Math.min(56, Math.floor(colW * 0.62), Math.floor(460 / maxN) - 20));
-    const labelH = 13;
-    const hAvail = 8 * (s0 + labelH + 6);
-    const top = 70;
-    const layouts = counts.map((n, i) => tileColumn(n, centers[i], top, colW * 0.84, hAvail, s0, labelH, i === 0));
-    const bottomY = Math.max(...layouts.flat().map((it) => it.y + it.s + (it.lab ?? 0)));
-    const H = Math.max(300, Math.ceil(bottomY + 14));
+    // Tiles half as far apart as they are wide; a layer of more than 8 units folds into stacks.
+    const N = counts.length;
+    const unit = (box.clientWidth || 400) / (1.5 * N - 0.5);
+    const { W, H } = size(N, (w) => clamp(HEAD + Math.min(8, Math.max(...counts)) * (Math.min(unit, 64) + 26), 300, Math.max(460, 1.5 * w)));
+    const wants = counts.map((n, i): Want => ({ n, share: n <= 8 || i === 0 ? 1 : n <= 16 ? 1.7 : n <= 32 ? 2.2 : 3, max: 104, lab: i === N - 1 ? 38 : 18, single: i === N - 1 }));
+    const minGap = (0.5 * W) / (1.5 * N - 0.5);
+    let cols = layOut(wants, W, 0, minGap, HEAD, H - HEAD - 2);
+    // One size of tile for all hidden layers that stand in a single stack.
+    const alike = wants.map((w, i) => i > 0 && i < N - 1 && w.n <= 8);
+    const s0 = Math.min(...cols.filter((_, i) => alike[i]).map((c) => c.items[0].s));
+    if (s0 >= WORDS_FROM) cols = layOut(wants.map((w, i) => (alike[i] ? { ...w, max: s0 } : w)), W, 0, minGap, HEAD, H - HEAD - 2);
+    const layouts = cols.map((c) => c.items);
     const ctx = fitCanvas(canvas, W, H);
     const nTiles = counts.reduce((a, b) => a + b, 0);
     canvas.dataset.tiles = String(nTiles);
@@ -761,19 +827,7 @@ export function mountNetworkView(): void {
       `Network diagram: ${nTiles} small maps, one per input feature, hidden unit and class, each showing its value over ${planeName}; lines show the weights between them.${frozen.length ? ` Frozen: ${frozen.join(', ')}.` : ''}`,
     );
 
-    const hl = store.highlight;
-    if (hl) {
-      const col = Math.min(cols - 1, hl.block + 1);
-      const x0 = centers[col] - colW / 2 + 2;
-      const w = colW - 4 + (col === cols - 1 ? rightPad - 6 : 0);
-      ctx.fillStyle = p.surface;
-      ctx.fillRect(x0, 0, w, H);
-      ctx.fillStyle = hl.dir === 'fwd' ? p.ink : p.accent;
-      ctx.fillRect(x0, 0, w, 3);
-    }
-    blocks.forEach((_b, i) => {
-      if (store.isFrozen(i)) hatch(ctx, centers[i + 1] - colW / 2 + 2, 58, colW - 4 + (i === blocks.length - 1 ? rightPad - 6 : 0), H - 58);
-    });
+    marks(ctx, cols, 0, H);
 
     // Connections: one curve per weight, width and colour by sign and size, stroked in a few
     // batches of similar weights. Drawing them is most of the cost of a redraw (rasterising
@@ -831,20 +885,13 @@ export function mountNetworkView(): void {
       ctx.globalAlpha = 1;
     }
 
-    // Headers
-    const headW = colW - 8;
-    drawHeader(ctx, centers[0], 'Features', [`${F} input${F === 1 ? '' : 's'}`, T.dims === 2 ? `over ${axisName(0)}, ${axisName(1)}` : sliceName], false, headW);
-    blocks.forEach((_b, i) => {
-      const isOut = i === blocks.length - 1;
-      const spec = isOut ? null : store.spec[i];
-      drawHeader(ctx, centers[i + 1] + (isOut ? 20 : 0), layerName(spec, i), headerLines(spec, info, store.isFrozen(i)), store.selected === i, isOut ? headW + 40 : headW);
-    });
+    heads(ctx, cols, 0, ['Features', [`${F} input${F === 1 ? '' : 's'}`, T.dims === 2 ? `of ${axisName(0)}, ${axisName(1)}` : sliceName]], info);
 
     const r = T.r;
     const pc = probe?.coords;
-    // The current input: an accent cross on a surface halo (it reads by its shape on any colour).
+    // The current input: an ink cross on a surface halo (it reads by its shape on any colour).
     const crosses = new Map<string, number[]>();
-    // On the slice by the same rule as 03's slice map.
+    // On the slice by the same rule as the slice map of Decision boundary.
     const probeOn = !!pc && pc.length === T.dims && (T.dims === 2 || onCurrentSlice(pc, r));
     canvas.dataset.probeOn = pc && pc.length === T.dims ? (probeOn ? '1' : '0') : '';
     const marker = (it: Item) => {
@@ -861,17 +908,8 @@ export function mountNetworkView(): void {
       if (!xy) crosses.set(key, (xy = []));
       xy.push(x, y);
     };
-    // Frames: one path for all, the selected one on top.
-    const framePath = new Path2D();
-    let selFrame: Item | null = null;
-    const frame = (it: Item, sel: boolean) => {
-      if (sel) selFrame = it;
-      else if (it.s >= 8) framePath.rect(it.x - 0.5, it.y - 0.5, it.s + 1, it.s + 1);
-    };
-    const labels: { it: Item; text: string; strong: boolean }[] = [];
-    const value = (it: Item, text: string, strong = false) => {
-      if (it.lab && text) labels.push({ it, text, strong });
-    };
+    /** Words under the tiles: what it is on the left, its value beside it or below. */
+    const words: { it: Item; text: string; dy?: number; right?: boolean; strong?: boolean }[] = [];
     const planeTip = T.dims === 2 ? 'Map: its value over the plane' : `Map: its value over the slice ${sliceName}`;
     const scaleText = (sc: { max: number; signed: boolean }) => `${sc.signed ? '±' : '0 … '}${fixed(sc.max, 2)}`;
 
@@ -880,10 +918,10 @@ export function mountNetworkView(): void {
     ctx.imageSmoothingEnabled = false;
     layouts[0].forEach((it, f) => {
       blit(ctx, T, t++, it);
-      frame(it, false);
       marker(it);
       const xv = pfits ? probe!.x[f] : NaN;
-      value(it, fixed(xv, 2));
+      words.push({ it, text: defs[f].label, strong: true });
+      if (it.s >= 64 && pfits) words.push({ it, text: fixed(xv, 2), right: true });
       hits.push({
         x: it.x, y: it.y, w: it.s, h: it.s, block: -1, unit: f,
         text: `Feature ${defs[f].label}: ${defs[f].title}\nFor the current input: ${fixed(xv, 3)}\n${planeTip}\nColour scale: ${scaleText(scales[0][f])}, the feature’s range over the whole ${T.dims === 2 ? 'plane' : 'cube'}`,
@@ -891,14 +929,11 @@ export function mountNetworkView(): void {
     });
     canvas.dataset.slice = T.dims === 3 ? `${T.sliceAxis}:${T.pos.toFixed(2)}` : '';
     canvas.dataset.featureTiles = layouts[0].map((it) => `${it.x} ${it.y} ${it.s}`).join(';');
-    ctx.font = `600 11.5px ${SANS}`;
-    ctx.textAlign = 'right';
-    ctx.textBaseline = 'middle';
-    ctx.fillStyle = p.ink;
-    layouts[0].forEach((it, f) => ctx.fillText(defs[f].label, it.x - 6, it.y + it.s / 2));
+    canvas.dataset.columns = cols.map((c) => `${c.x} ${c.w}`).join(';');
+    frames(ctx, layouts[0], null);
 
     // Hidden units and output
-    const outLabels: (() => void)[] = [];
+    const chosen = (i: number, items: Item[]) => (store.selected === i && store.selectedUnit !== null ? (items[store.selectedUnit] ?? null) : null);
     blocks.forEach((b, i) => {
       const items = layouts[i + 1];
       const isOut = i === blocks.length - 1;
@@ -908,14 +943,14 @@ export function mountNetworkView(): void {
         const sc = scales[1 + i][0];
         items.forEach((it, j) => {
           blit(ctx, T, t++, it);
-          frame(it, store.selected === i && store.selectedUnit === j);
           marker(it);
-          value(it, pfits ? fixed(b.out[j], 2) : '');
+          if (pfits) words.push({ it, text: fixed(b.out[j], 2) });
           hits.push({
             x: it.x, y: it.y, w: it.s, h: it.s, block: i, unit: j,
             text: `${name} · unit ${j + 1}\nFor the current input: z = ${pfits ? fixed(b.z[j], 3) : '—'} · a = ${pfits ? fixed(b.out[j], 3) : '—'}\n${planeTip}\nColour scale: ${scaleText(sc)}, shared by this layer${fz}`,
           });
         });
+        frames(ctx, items, chosen(i, items));
         return;
       }
       const probs = net.probs;
@@ -923,59 +958,32 @@ export function mountNetworkView(): void {
       for (let k = 1; k < K; k++) if (probs[k] > probs[best]) best = k;
       ctx.imageSmoothingEnabled = true;
       items.forEach((it, k) => {
-        const tt = { x: it.x + 20, y: it.y, s: it.s, lab: it.lab };
-        blit(ctx, T, t++, tt);
-        const top = pfits && k === best;
-        frame(tt, store.selected === i && store.selectedUnit === k);
-        marker(tt);
-        value(tt, pfits ? `${(100 * probs[k]).toFixed(0)}%` : '', top);
-        outLabels.push(() => {
-          const bx = tt.x + tt.s + 7;
-          const bw = Math.max(24, W - bx - 10);
-          ctx.font = `${top ? 700 : 500} 11px ${SANS}`;
-          ctx.textAlign = 'left';
-          ctx.textBaseline = 'alphabetic';
-          ctx.fillStyle = top ? p.accent : p.ink;
-          ctx.fillText(info.classes[k], bx, tt.y + Math.min(tt.s / 2, 14), bw);
-          const by = tt.y + Math.min(tt.s / 2, 14) + 5;
-          ctx.fillStyle = p.hair;
-          ctx.fillRect(bx, by, bw, 5);
-          ctx.fillStyle = top ? p.accent : p.cat[k % 10];
-          ctx.fillRect(bx, by, bw * (pfits ? probs[k] : 0), 5);
-          if (probe?.label === k) {
-            ctx.fillStyle = p.ink;
-            ctx.font = `400 10px ${MONO}`;
-            ctx.fillText('true class', bx, by + 16, bw);
-          }
-        });
+        blit(ctx, T, t++, it);
+        marker(it);
+        const strong = pfits && k === best;
+        words.push({ it, text: info.classes[k], strong });
+        if (pfits) words.push({ it, text: `${(100 * probs[k]).toFixed(0)}%`, dy: 17, strong });
+        if (probe?.label === k) pointer(ctx, it.x + it.s - 7, it.y + it.s + 26.5);
         hits.push({
-          x: tt.x, y: tt.y, w: W - tt.x, h: tt.s, block: i, unit: k,
+          x: it.x, y: it.y, w: it.s, h: it.s, block: i, unit: k,
           text: `Output · ${info.classes[k]}${probe?.label === k ? ' (true class)' : ''}\nFor the current input: logit ${pfits ? fixed(b.z[k], 3) : '—'} · p = ${pfits ? (100 * probs[k]).toFixed(1) : '—'}%\nMap: probability of ${info.classes[k]} over ${T.dims === 2 ? 'the plane' : 'the slice'}, 0 to 100%${fz}`,
         });
       });
+      frames(ctx, items, chosen(i, items));
     });
     ctx.imageSmoothingEnabled = true;
-    ctx.strokeStyle = p.hair;
-    ctx.lineWidth = 1;
-    ctx.stroke(framePath);
-    if (selFrame) {
-      const it = selFrame as Item;
-      ctx.strokeStyle = p.accent;
-      ctx.lineWidth = 2;
-      ctx.strokeRect(it.x - 0.5, it.y - 0.5, it.s + 1, it.s + 1);
-    }
     for (const [key, xy] of crosses) {
       const [size, on] = key.split(':').map(Number);
-      probeCrosses(ctx, xy, size, p.accent, p.surface, !on);
+      probeCrosses(ctx, xy, size, p.ink, p.surface, !on);
     }
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'top';
-    for (const l of labels) {
-      ctx.font = `${l.strong ? 600 : 400} 10px ${MONO}`;
-      ctx.fillStyle = l.strong ? p.accent : p.muted;
-      ctx.fillText(l.text, l.it.x + l.it.s / 2, l.it.y + l.it.s + 2);
+    ctx.textBaseline = 'alphabetic';
+    for (const { it, text, dy = 0, right, strong } of words) {
+      if (!it.lab) continue;
+      ctx.textAlign = right ? 'right' : 'left';
+      ctx.fillStyle = strong ? p.ink : p.muted;
+      fitFont(ctx, text, strong ? 700 : 500, 13, 11, it.s);
+      ctx.fillText(text, right ? it.x + it.s : it.x, it.y + it.s + 14 + dy);
     }
-    for (const fn of outLabels) fn();
     resNote.hidden = T.res >= 16;
     if (!resNote.hidden) resNote.textContent = `To keep the page responsive, the maps are computed on a coarse ${T.res} × ${T.res} grid${store.running ? ' while the network trains' : ''}.`;
   };
@@ -987,17 +995,16 @@ export function mountNetworkView(): void {
     const info = store.info;
     const pts = info.kind === 'points';
     planeNote.hidden = !pts;
+    setText(trueKey, info.id === 'mnist' ? '◂ True digit' : '◂ True class');
     if (pts) {
-      const where =
-        info.dims === 3
-          ? `over the slice ${axisName(slice.axis)} = ${fixed(slice.pos, 2)} of the cube (move it in section 03)`
-          : `over the whole plane (${axisName(0)} across, ${axisName(1)} up)`;
-      setText(planeNote, `Each tile maps one feature, unit or class ${where}. Feature maps use each feature’s full range, a layer’s unit maps share one scale, and class maps show the probability; hover a tile for its scale. The red cross marks the current input; the number under a tile is its value there.`);
+      const where = info.dims === 3 ? `over the slice ${axisName(slice.axis)} = ${fixed(slice.pos, 2)} of the cube, which you can move in Decision boundary` : `over the whole plane, ${axisName(0)} across and ${axisName(1)} up`;
+      setText(planeNote, `Each tile maps one feature, unit or class ${where}. The cross marks the current input, the number below is the value there. Features are coloured over their full range, the units of a layer on one scale.`);
       setText(legendNote, linesCapped ? `Lines are the strongest ${LINES.toLocaleString('en-US')} weights: thicker means larger.` : 'Lines are weights: thicker means larger.');
       setText(wLabel, 'Weight or value');
       setText(aLabel, 'Value ≥ 0');
     } else {
-      setText(legendNote, 'Lines show summed weights between units, maps and channels.');
+      box.classList.remove('unknown');
+      setText(legendNote, 'Lines are weights, summed where they join whole maps.');
       setText(wLabel, 'Weight');
       setText(aLabel, 'Activation');
       resNote.hidden = true;

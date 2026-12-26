@@ -21,7 +21,7 @@ import { argmax, Network } from '../nn/network';
 import type { Shape } from '../nn/types';
 import { store, type Probe } from '../store';
 import { axisName } from './boundaryMath';
-import { drawAxes, drawField, evaluatePlane, netFits, pickAt, regionCanvas, type PlaneField, type Rect } from './boundary2d';
+import { drawCross, drawField, evaluatePlane, netFits, pickAt, regionCanvas, type PlaneField, type Rect } from './boundary2d';
 import { $, h } from './dom';
 import { fitCanvas, maxAbs } from './draw';
 import { drawInputCross } from './embeddingView';
@@ -30,7 +30,7 @@ import { classColor, css, diverging, onThemeChange, palette, sequential, type RG
 import { hideTip, showTip } from './tip';
 
 /**
- * Section 10, "why this prediction": for the current input and one target class, which parts of
+ * Attribution, "why this prediction": for the current input and one target class, which parts of
  * the input drive that class's score. Images get four maps beside the input itself (grey images
  * as they are; colour photos with the three channels added up per pixel). Point data gets one bar
  * per input feature, plus a small map of the plane with the direction that raises the score.
@@ -58,10 +58,9 @@ const UNDERLAY = 0.16;
 const PHOTO_UNDERLAY = 0.42;
 const MINUS = '−';
 const SUB = '₀₁₂₃₄₅₆₇₈₉';
-const ARCH_NOTICE = 'Fix the architecture in 01 to see attributions.';
-/** The mini-map of the plane: its grid resolution and CSS size. */
-const PLANE_RES = 64;
-const PLANE_PAD = { l: 34, r: 8, t: 20, b: 34 };
+const ARCH_NOTICE = 'Fix the network in Architecture to see attributions.';
+/** Grid cells per side of the map of the plane. */
+const PLANE_RES = 96;
 
 const PANELS: PanelDef[] = [
   { key: 'input', title: 'Input', ramp: 'unit', underlay: false },
@@ -159,8 +158,8 @@ export function mountAttribution(): void {
   const one = () => noun(store.info);
   /** The all-zero input, as the completeness line names it. */
   const baseName = () => (mode === 'grey' ? 'blank' : mode === 'colour' ? 'black' : 'origin');
-  /** Section 03's heading for this dataset (main.ts sets the same). */
-  const drawSection = () => (mode === 'points' ? '03 Decision boundary' : mode === 'colour' ? '03 Try a photo' : '03 Draw');
+  /** The heading of the section where the reader puts an input in (main.ts sets the same). */
+  const drawSection = () => (mode === 'points' ? 'Decision boundary' : mode === 'colour' ? 'Try a photo' : 'Draw');
   const shapeNow = (): Shape => store.net.arch.input;
 
   // ── Elements: target picker and prediction ──
@@ -181,7 +180,8 @@ export function mountAttribution(): void {
     chipBtns = [];
     marks = [];
     const named = !isMnist();
-    chipRow.classList.toggle('is-named', named);
+    side.classList.toggle('is-named', named && mode !== 'points');
+    side.classList.toggle('is-digits', !named);
     names.forEach((name, d) => {
       const swatch = mode === 'points' ? h('span', { class: 'attr-swatch', 'aria-hidden': 'true', style: { background: `var(--cat-${d % 10})` } }) : null;
       const b = h('button', { type: 'button', class: `chip${named ? ' attr-chip-name' : ''}`, id: `attr-target-${d}`, 'aria-pressed': 'false' }, swatch, named ? name : String(d)) as HTMLButtonElement;
@@ -193,7 +193,7 @@ export function mountAttribution(): void {
     });
   }
 
-  const side = h('div', { class: 'attr-side' }, h('div', { class: 'attr-target' }, targetLabel, chipRow), predLine, inputCaption, notice);
+  const side = h('div', { class: 'attr-side' }, h('div', { class: 'attr-target' }, targetLabel, chipRow), h('div', { class: 'attr-answer' }, predLine, inputCaption), notice);
   const notes = h('div', { class: 'attr-notes' });
 
   // ── Elements: image panels ──
@@ -455,12 +455,12 @@ export function mountAttribution(): void {
     const what = isMnist() ? 'digit' : 'class';
     const paras: string[] = [];
     if (mode === 'points') {
-      paras.push(`Pick a class to see which input features argue for it. Your pick holds until the input changes: click the map of the plane, or pick a point in ${drawSection()} or 07 Data.`);
+      paras.push(`Pick a class to see which input features argue for it. Your pick holds until the input changes: click the map of the plane, or pick a point in ${drawSection()} or Data.`);
       paras.push(
         'The network sees each point as its input features. Gradient × input and integrated gradients split the class’s logit z, its score before softmax turns the logits into probabilities, among those features: a positive value pushes the point toward the class, a negative one away from it.',
       );
     } else {
-      paras.push(`Pick a ${what} to see which pixels argue for it. Your pick holds until the input changes; change the input in 02 Network, ${drawSection()} or 07 Data.`);
+      paras.push(`Pick a ${what} to see which pixels argue for it. Your pick holds until the input changes; change the input in Network, ${drawSection()} or Data.`);
       paras.push(
         `All four maps explain the ${what}’s logit z, its score before softmax turns the logits into probabilities. Unlike the probability p, it does not flatten out near 0 or 1, so a confident or rejected ${n} still shows detail.` +
           (mode === 'grey' ? ` Signed maps show the ${n} faintly underneath.` : ''),
@@ -529,8 +529,8 @@ export function mountAttribution(): void {
         mode === 'points'
           ? 'The point is at the origin, where every feature is 0, so gradient × input and integrated gradients are all zero. Click the map to move it.'
           : mode === 'colour'
-            ? 'The input is black, so gradient × input and integrated gradients are all zero. Pick an image in 02 Network or 07 Data.'
-            : `The input is blank, so gradient × input, integrated gradients and occlusion are all zero. ${isMnist() ? 'Draw a digit' : 'Draw something'} or pick one in 07 Data.`;
+            ? 'The input is black, so gradient × input and integrated gradients are all zero. Pick an image in Network or Data.'
+            : `The input is blank, so gradient × input, integrated gradients and occlusion are all zero. ${isMnist() ? 'Draw a digit' : 'Draw something'} or pick one in Data.`;
     }
     notice.textContent = msg;
     notice.hidden = !msg;
@@ -663,6 +663,10 @@ export function mountAttribution(): void {
     const P = W * H;
     const colour = shape.c === 3 && (!x || x.length === 3 * P);
     const ctx = fitCanvas(p.canvas, px, (px * H) / W);
+    const usable = !!data && data.length >= (p.def.key === 'input' ? shape.c * P : P);
+    // Not computed yet: the canvas stays clear, and the screen of dots shows through it.
+    p.canvas.classList.toggle('unknown', !usable);
+    if (!usable) return;
     scratch ??= document.createElement('canvas');
     scratch.width = W;
     scratch.height = H;
@@ -672,13 +676,8 @@ export function mountAttribution(): void {
     const d = img.data;
     const { ink, surface, accent, neg } = pal.rgb;
     const inv = max > 0 ? 1 / max : 0;
-    const usable = !!data && data.length >= (p.def.key === 'input' ? shape.c * P : P);
     for (let i = 0; i < P; i++) {
-      if (!usable) {
-        rgb[0] = surface[0];
-        rgb[1] = surface[1];
-        rgb[2] = surface[2];
-      } else if (p.def.key === 'input' && colour) {
+      if (p.def.key === 'input' && colour) {
         rgb[0] = 255 * clamp01(data![i]);
         rgb[1] = 255 * clamp01(data![P + i]);
         rgb[2] = 255 * clamp01(data![2 * P + i]);
@@ -718,7 +717,7 @@ export function mountAttribution(): void {
     ctx.strokeStyle = pal.hair;
     ctx.lineWidth = 1;
     ctx.strokeRect(0.5, 0.5, px - 1, ph - 1);
-    if (hover !== null && usable) {
+    if (hover !== null) {
       const cell = px / W;
       const cx = (hover % W) * cell;
       const cy = Math.floor(hover / W) * cell;
@@ -732,8 +731,8 @@ export function mountAttribution(): void {
   }
 
   function paintRamp(p: Panel): void {
-    const w = 56;
-    const hgt = 8;
+    const w = 64;
+    const hgt = 10;
     const ctx = fitCanvas(p.ramp, w, hgt);
     const photoInput = mode === 'colour' && p.def.ramp === 'unit';
     for (let i = 0; i < w; i++) {
@@ -904,7 +903,6 @@ export function mountAttribution(): void {
   const planeTex = document.createElement('canvas');
   let planeRect: Rect = { x: 0, y: 0, w: 0, h: 0 };
   let planeR = 1.25;
-  let planeSize = 240;
 
   /** The point's coordinates, when the shown probe has them. */
   const coordsOf = (s: Shown | null): Float32Array | null => {
@@ -932,19 +930,15 @@ export function mountAttribution(): void {
     const dims = d?.points?.dims ?? 2;
     const box = planeCanvas.parentElement!;
     const avail = box.clientWidth || 240;
-    planeSize = Math.max(200, Math.min(300, avail));
-    const inner = planeSize - Math.max(PLANE_PAD.l + PLANE_PAD.r, PLANE_PAD.t + PLANE_PAD.b);
-    planeRect = { x: PLANE_PAD.l, y: PLANE_PAD.t, w: inner, h: inner };
-    const W = PLANE_PAD.l + inner + PLANE_PAD.r;
-    const H = PLANE_PAD.t + inner + PLANE_PAD.b;
-    const ctx = fitCanvas(planeCanvas, W, H);
-    ctx.fillStyle = pal.surface;
-    ctx.fillRect(planeRect.x, planeRect.y, planeRect.w, planeRect.h);
+    // The plane fills the canvas; its axes cross in the middle.
+    const S = Math.max(200, Math.min(640, avail));
+    planeRect = { x: 0, y: 0, w: S, h: S };
+    const ctx = fitCanvas(planeCanvas, S, S);
     const c = coordsOf(s);
     const field = s ? planeField(s) : null;
     planeTitle.textContent = dims === 3 && c ? `The point, on the slice x₃ = ${fixed(c[2], 2)}` : 'The point';
+    planeCanvas.classList.toggle('unknown', !s || !field || !c);
     if (!s || !field || !c || !d?.points) {
-      drawAxes(ctx, planeRect, planeR, [0, 1], true);
       planeCaption.textContent = s && !c ? 'This input has no position on the plane.' : '';
       planeHint.textContent = '';
       planeCanvas.setAttribute('aria-label', 'Map of the input plane: not computed yet');
@@ -952,7 +946,7 @@ export function mountAttribution(): void {
     }
     planeR = field.r;
     drawField(ctx, field, planeRect, false, regionCanvas(field, false, planeTex));
-    drawAxes(ctx, planeRect, planeR, [0, 1], true);
+    drawCross(ctx, planeRect, planeR, S, S);
     const sx = (u: number) => planeRect.x + ((u + planeR) / (2 * planeR)) * planeRect.w;
     const sy = (v: number) => planeRect.y + ((planeR - v) / (2 * planeR)) * planeRect.h;
     ctx.save();
@@ -960,9 +954,9 @@ export function mountAttribution(): void {
     ctx.rect(planeRect.x, planeRect.y, planeRect.w, planeRect.h);
     ctx.clip();
     if (dims === 2) {
-      // The test points, as hollow rings in their class colours (as in 03).
+      // The test points, as hollow rings in their class colours (as in Decision boundary).
       const tc = d.points.testCoords;
-      for (let i = 0; i < d.testY.length; i++) drawMark(ctx, d.testY[i], 'test', sx(tc[2 * i]), sy(tc[2 * i + 1]), 2.2, { color: classColor(d.testY[i]), ink: pal.ink, surface: pal.surface });
+      for (let i = 0; i < d.testY.length; i++) drawMark(ctx, d.testY[i], 'test', sx(tc[2 * i]), sy(tc[2 * i + 1]), S > 400 ? 3 : 2.4, { color: classColor(d.testY[i]), ink: pal.ink, surface: pal.surface });
     }
     const x0 = sx(c[0]);
     const y0 = sy(c[1]);
@@ -972,12 +966,12 @@ export function mountAttribution(): void {
     const gy = g ? g[1] : 0;
     const len = Math.hypot(gx, gy);
     if (len > 1e-9) {
-      const L = Math.max(26, 0.22 * planeRect.w);
+      const L = Math.max(40, 0.22 * planeRect.w);
       const ux = gx / len;
       const uy = -gy / len; // screen y points down
       arrow(ctx, x0, y0, x0 + ux * L, y0 + uy * L, pal.ink, pal.surface);
     }
-    drawInputCross(ctx, x0, y0, pal, 10, 4);
+    drawInputCross(ctx, x0, y0, pal, 14, 5);
     ctx.restore();
 
     const t = s.r.target;
@@ -1005,7 +999,7 @@ export function mountAttribution(): void {
 
   function arrow(ctx: CanvasRenderingContext2D, x0: number, y0: number, x1: number, y1: number, ink: string, surface: string): void {
     const ang = Math.atan2(y1 - y0, x1 - x0);
-    const head = 7;
+    const head = 11;
     const path = () => {
       ctx.beginPath();
       ctx.moveTo(x0, y0);
@@ -1020,11 +1014,11 @@ export function mountAttribution(): void {
     ctx.lineJoin = 'round';
     path();
     ctx.strokeStyle = surface;
-    ctx.lineWidth = 5;
+    ctx.lineWidth = 7;
     ctx.stroke();
     path();
     ctx.strokeStyle = ink;
-    ctx.lineWidth = 2;
+    ctx.lineWidth = 3;
     ctx.stroke();
     ctx.restore();
   }
@@ -1070,13 +1064,13 @@ export function mountAttribution(): void {
 
   // ── Layout ──
 
-  /** Largest whole number of screen pixels per image pixel that fits a panel, 3–7. */
+  /** Largest whole number of screen pixels per image pixel that fits a panel, 3–12. */
   function measure(): boolean {
     if (mode === 'points') return false;
     const w = panels[0].fig.clientWidth;
     if (!w) return false;
     const side = shapeNow().w;
-    const cell = Math.max(3, Math.min(7, Math.floor(w / side)));
+    const cell = Math.max(3, Math.min(12, Math.floor(w / side)));
     const next = cell * side;
     if (next === px) return false;
     px = next;

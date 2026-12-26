@@ -192,7 +192,7 @@ test('the picker switches between image and point datasets, and 07 follows', asy
   await expect(page.locator('#datapanel .dp-counts')).toContainText('Class 0');
   await expect(page.locator('#datapanel .dp-vec')).toContainText('Network input (features)');
   await expect(page.locator('#datasets .dsp-points')).toBeVisible();
-  await expect(page.locator('#datasets .ds-feat')).toHaveCount(7);
+  await expect(page.locator('#architecture .feat')).toHaveCount(7);
 
   // Keyboard: a focused plot steps through its points.
   await page.locator('#datapanel .dp-plot').nth(1).focus();
@@ -241,19 +241,19 @@ test('the picker switches between image and point datasets, and 07 follows', asy
   await expect(page.locator('#fact-data')).toHaveText('Circle · 800 train · 200 test');
 
   // A feature toggle changes what the network reads: x₁² adds an input.
-  await page.locator('#datasets .ds-feat[data-feature="x1^2"]').click();
-  await expect(page.locator('#datasets .ds-feat[data-feature="x1^2"]')).toHaveAttribute('aria-pressed', 'true');
+  await page.locator('#architecture .feat[data-feature="x1^2"]').click();
+  await expect(page.locator('#architecture .feat[data-feature="x1^2"]')).toHaveAttribute('aria-pressed', 'true');
   expect(await raster(page, (r) => [r.store.net.inputSize, r.store.features.join()])).toEqual([3, 'x1,x2,x1^2']);
   await expect(page.locator('#fact-input')).toHaveText('3 features from 2-D points');
   await expect(page.locator('#datapanel .dp-vec')).toContainText('x12'); // x₁² as x<sub>1</sub><sup>2</sup>
   // Turning features off down to one: the last one stays on.
-  await page.locator('#datasets .ds-feat[data-feature="x1"]').click();
-  await page.locator('#datasets .ds-feat[data-feature="x2"]').click();
-  await expect(page.locator('#datasets .ds-feat[data-feature="x1^2"]')).toHaveAttribute('aria-disabled', 'true');
-  await page.locator('#datasets .ds-feat[data-feature="x1^2"]').click({ force: true }); // refused: it is the last one
+  await page.locator('#architecture .feat[data-feature="x1"]').click();
+  await page.locator('#architecture .feat[data-feature="x2"]').click();
+  await expect(page.locator('#architecture .feat[data-feature="x1^2"]')).toHaveAttribute('aria-disabled', 'true');
+  await page.locator('#architecture .feat[data-feature="x1^2"]').click({ force: true }); // refused: it is the last one
   expect(await raster(page, (r) => r.store.features)).toEqual(['x1^2']);
-  await expect(page.locator('#datasets .dsp-feat-note')).toContainText('Keep at least one feature on');
-  await page.locator('#datasets .ds-feat[data-feature="x2^2"]').click();
+  await expect(page.locator('#architecture .feat-note')).toContainText('Keep at least one feature on');
+  await page.locator('#architecture .feat[data-feature="x2^2"]').click();
   expect(await raster(page, (r) => r.store.net.inputSize)).toBe(2);
 
   // Train on a subset of the points.
@@ -273,7 +273,7 @@ test('the picker switches between image and point datasets, and 07 follows', asy
   await onlySelected(page, 'Double helix');
   await expect(page.locator('#fact-input')).toHaveText('3 features from 3-D points');
   await expect(page.locator('#datapanel .dp-plot')).toHaveCount(4); // x₁–x₂ and x₁–x₃, training and test
-  await expect(page.locator('#datasets .ds-feat')).toHaveCount(12);
+  await expect(page.locator('#architecture .feat')).toHaveCount(12);
   expect(await raster(page, (r) => r.store.probe!.coords!.length)).toBe(3);
   await expect(page.locator('#datapanel .dp-vec')).toContainText('x3');
 
@@ -428,7 +428,7 @@ test('keyboard: one tab stop for the index, arrows move, Enter picks', async ({ 
   await expect(page.locator('#datasets .dsp-item[tabindex="0"]')).toHaveCount(1);
 
   // Controls keep keyboard focus while the data they change is rebuilt.
-  const chip = page.locator('#datasets .ds-feat[data-feature="x1*x2"]');
+  const chip = page.locator('#architecture .feat[data-feature="x1*x2"]');
   await chip.focus();
   await page.keyboard.press('Enter');
   await page.waitForFunction(() => (window as unknown as { raster: Raster }).raster.store.net.inputSize === 4);

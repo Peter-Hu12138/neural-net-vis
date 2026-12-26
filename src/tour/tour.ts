@@ -13,8 +13,9 @@ import { begin, currentScene, makeSteps, rest, type Lab, type Step } from './ste
  * It has no pictures of its own. Every plot is the lab's, and every number is computed here and now.
  */
 export interface Tour {
+  /** Goes to a step, 1 to 7. */
   show(step: number): Promise<void>;
-  /** Back to the lab, at a section of it if given. `silent`: the address has changed already. */
+  /** Back to the lab, or to the place on the page that is given. `silent`: the address has changed already. */
   leave(opts?: { to?: string; silent?: boolean }): void;
 }
 
@@ -33,16 +34,14 @@ const CONTENTS: [id: string, name: string, what: string][] = [
   ['embedding', 'Embedding', 'A layer’s view of 1,000 digits, by PCA or t-SNE'],
 ];
 
-/** From this width on, text and stage stand side by side (as in tour.css). */
-const WIDE = matchMedia('(min-width: 1000px)');
-const CALM = matchMedia('(prefers-reduced-motion: reduce)');
-
 export function createTour(lab: Lab): Tour {
   const steps = makeSteps(lab);
-  const last = steps.length - 1;
+  const last = steps.length;
   const root = document.documentElement;
-  /** The step on show; −1 while the tour is closed. */
-  let at = -1;
+  /** The step on show, 1 to 7; 0 while the tour is closed. */
+  let at = 0;
+  /** Where the page was scrolled to when the tour opened. */
+  let scrolled = 0;
   let visit = 0;
   /** The lab as the reader left it, if they had done anything there, and its view options. */
   let saved: { page: SavedPage; remind: () => void } | null = null;
@@ -64,7 +63,7 @@ export function createTour(lab: Lab): Tour {
   const prev = h('button', { type: 'button', class: 'btn tour-prev', id: 'tour-prev', 'aria-label': 'Previous step' }, '←');
   const next = h('button', { type: 'button', class: 'btn btn-solid tour-next', id: 'tour-next' }, 'Next');
   const dots = h('ol', { class: 'tour-dots' });
-  steps.slice(1).forEach((s, i) => {
+  steps.forEach((s, i) => {
     const b = h('button', { type: 'button', 'aria-label': `Step ${i + 1}: ${s.title}`, title: s.title }, String(i + 1));
     b.addEventListener('click', () => void show(i + 1));
     dots.append(h('li', null, b));
@@ -75,17 +74,17 @@ export function createTour(lab: Lab): Tour {
     h('header', { class: 'tour-top' }, count, leaveBtn),
     h('div', { class: 'tour-text' }, title, text, formula, live),
     h('div', { class: 'tour-live' }, readings, tries, say),
-    h('nav', { class: 'tour-nav', 'aria-label': 'Steps' }, prev, dots, next),
+    h('nav', { class: 'tour-nav', 'data-ground': 'ink', 'aria-label': 'Steps' }, prev, dots, next),
   );
-  const code = h('section', { class: 'tour-code', id: 'tour-code', 'aria-label': 'The code of this step', hidden: true });
+  const code = h('section', { class: 'tour-code', id: 'tour-code', 'data-ground': 'ink', 'aria-label': 'The code of this step', hidden: true });
   const contents = h(
     'nav',
-    { class: 'tour-contents', 'aria-label': 'Sections of the lab', hidden: true },
+    { class: 'tour-contents', 'data-ground': 'paper', 'aria-label': 'Sections of the lab', hidden: true },
     h(
       'ol',
       null,
-      ...CONTENTS.map(([id, name, what], i) => {
-        const a = h('a', { href: `#${id}` }, h('span', { class: 'sec-num' }, String(i + 1).padStart(2, '0')), h('b', null, name), h('span', null, what));
+      ...CONTENTS.map(([id, name, what]) => {
+        const a = h('a', { href: `#${id}` }, h('b', null, name), h('span', null, what));
         a.addEventListener('click', (e) => {
           e.preventDefault();
           leave({ to: id });
@@ -99,12 +98,12 @@ export function createTour(lab: Lab): Tour {
   // ── Live parts ──
   let queued = false;
   const refresh = () => {
-    if (queued || at < 0) return;
+    if (queued || !at) return;
     queued = true;
     requestAnimationFrame(() => {
       queued = false;
-      if (at < 0) return;
-      const s = steps[at];
+      if (!at) return;
+      const s = steps[at - 1];
       const now = s.live?.() ?? '';
       if (live.innerHTML !== now) live.innerHTML = now;
       live.hidden = !s.live;
@@ -135,33 +134,14 @@ export function createTour(lab: Lab): Tour {
     else play();
   });
 
-  let encore: ReturnType<typeof setTimeout> | null = null;
   const onStatus = () => {
-    if (at < 0) return;
+    if (!at) return;
     const s = currentScene();
-    if (s && store.running && (store.status?.seen ?? 0) >= s.rest) {
-      pause();
-      // The cover starts over by itself, from other random weights.
-      if (at === 0 && !encore && !CALM.matches) {
-        encore = setTimeout(() => {
-          encore = null;
-          if (at === 0 && !document.hidden) void begin(s);
-        }, 5000);
-      }
-    }
+    if (s && store.running && (store.status?.seen ?? 0) >= s.rest) pause();
     refresh();
   };
   store.on('status', onStatus);
   for (const e of ['weights', 'model', 'data', 'metrics', 'probe'] as const) store.on(e, refresh);
-
-  /** Room for the plots: as large as the window's height allows. */
-  const fit = () => {
-    if (at < 0) return;
-    const s = steps[at].stage;
-    setBoundaryOpts({ widest: WIDE.matches ? Math.max(260, Math.min(860, innerHeight - (s === 'spiral' ? 60 : 150))) : 560 });
-    lab.valley.setTall(s === 'valley' && WIDE.matches ? innerHeight - 260 : null);
-  };
-  window.addEventListener('resize', fit);
 
   // ── The code ──
   const showCode = (on: boolean) => {
@@ -175,7 +155,7 @@ export function createTour(lab: Lab): Tour {
     });
     code.replaceChildren(
       close,
-      ...steps[at].code.map((c) => {
+      ...steps[at - 1].code.map((c) => {
         const pre = h('pre', { tabindex: '0', 'aria-label': `Lines ${c.from} to ${c.to} of ${c.file}` });
         c.text.split('\n').forEach((l) => {
           const cut = l.search(/(^|\s)\/\/ /);
@@ -191,7 +171,7 @@ export function createTour(lab: Lab): Tour {
 
   // ── Things to try ──
   const renderTries = () => {
-    const s = steps[at];
+    const s = steps[at - 1];
     const focused = document.activeElement?.id;
     tries.replaceChildren(
       ...s.tries.map((t) => {
@@ -237,31 +217,31 @@ export function createTour(lab: Lab): Tour {
 
   const show = async (n: number): Promise<void> => {
     const from = at;
-    at = Math.max(0, Math.min(last, n));
+    at = Math.max(1, Math.min(last, n));
     if (from === at) return;
     const v = ++visit;
     const alive = () => v === visit;
-    if (from < 0) open();
+    if (!from) open();
     busy = false;
-    if (encore) clearTimeout(encore);
-    encore = null;
-    const s: Step = steps[at];
-    address(hashOf(at), from < 0 ? 'push' : 'replace');
+    const s: Step = steps[at - 1];
+    address(hashOf(at), from ? 'replace' : 'push');
     delete root.dataset.aside;
     root.dataset.stage = s.stage;
     root.dataset.step = String(at);
-    setBoundaryOpts({ guide: null, discrete: false, adding: false, showTest: s.stage !== 'fit' });
+    setBoundaryOpts({ guide: null, discrete: false, adding: false, showTest: s.stage !== 'fit', full: true });
+    panel.dataset.ground = s.stage === 'valley' || s.stage === 'contents' ? 'red' : 'ink';
+    // Red is where something is put in: a digit, but not the plane, which brings its own colours.
+    $('draw').dataset.ground = s.stage === 'digits' ? 'red' : 'paper';
     showCode(false);
-    fit();
-    count.textContent = at ? `${at} / ${last}` : 'Guided tour';
+    count.textContent = `${at} / ${last}`;
     title.textContent = s.title;
     text.replaceChildren(...s.text().map((p) => Object.assign(h('p'), { innerHTML: p })));
     formula.hidden = !s.formula;
     formula.innerHTML = s.formula ?? '';
     say.textContent = '';
     contents.hidden = s.stage !== 'contents';
-    prev.hidden = at === 0;
-    next.textContent = at === 0 ? 'Start' : at === last ? 'Open the lab' : 'Next';
+    prev.setAttribute('aria-label', at === 1 ? 'Back to the front page' : 'Previous step');
+    next.textContent = at === last ? 'Open the lab' : 'Next';
     leaveBtn.style.visibility = at === last ? 'hidden' : '';
     Array.from(dots.children).forEach((li, i) => {
       if (i + 1 === at) li.firstElementChild!.setAttribute('aria-current', 'step');
@@ -278,7 +258,7 @@ export function createTour(lab: Lab): Tour {
     await new Promise(requestAnimationFrame);
     if (!alive()) return;
     const set = s.enter(alive);
-    if (from < 0 && s.stage !== 'digits' && s.stage !== 'contents') arrive();
+    if (!from && s.stage !== 'digits' && s.stage !== 'contents') arrive();
     const problem = await set;
     if (!alive()) return;
     if (problem) say.textContent = problem;
@@ -292,7 +272,7 @@ export function createTour(lab: Lab): Tour {
     const t0 = performance.now();
     const look = () => {
       const drawn = store.data?.points && document.querySelector<HTMLElement>('#boundary .bd-plane')?.dataset.res;
-      if (at < 0 || drawn || performance.now() - t0 > 2000) root.classList.remove('is-arriving');
+      if (!at || drawn || performance.now() - t0 > 2000) root.classList.remove('is-arriving');
       else requestAnimationFrame(look);
     };
     look();
@@ -302,6 +282,7 @@ export function createTour(lab: Lab): Tour {
     // Whatever the reader has made on the page comes back when the tour is over.
     saved = pageUntouched() ? null : { page: savePage(), remind: lab.remember() };
     options = { ...boundaryOpts };
+    scrolled = window.scrollY;
     pause();
     document.body.prepend(panel);
     $('tip').before(contents, code);
@@ -309,9 +290,8 @@ export function createTour(lab: Lab): Tour {
   };
 
   const leave: Tour['leave'] = ({ to, silent } = {}) => {
-    if (at < 0) return;
-    const step = at;
-    at = -1;
+    if (!at) return;
+    at = 0;
     visit++;
     busy = false;
     rest();
@@ -323,25 +303,27 @@ export function createTour(lab: Lab): Tour {
     panel.remove();
     contents.remove();
     code.remove();
+    $('draw').dataset.ground = 'red';
     setBoundaryOpts(options);
     lab.valley.setRate('walk');
-    lab.valley.setTall(null);
     setSpeed('normal');
     if (!silent) address('', 'push');
     if (saved) void restorePage(saved.page).then(saved.remind);
     saved = null;
-    window.scrollTo(0, 0);
-    if (to) goTo(to);
-    else (step === last ? $('bar') : $('start')).querySelector<HTMLElement>('a, button:not(:disabled)')?.focus({ preventScroll: true });
+    if (silent) return window.scrollTo(0, scrolled);
+    goTo(to ?? 'lab', true);
+    if (!to) $('bar').querySelector<HTMLElement>('button:not(:disabled)')?.focus({ preventScroll: true });
   };
+  /** From the first step, back is the front page. */
+  const back = () => (at > 1 ? void show(at - 1) : leave({ to: 'poster' }));
 
   leaveBtn.addEventListener('click', () => leave());
-  prev.addEventListener('click', () => void show(at - 1));
+  prev.addEventListener('click', back);
   next.addEventListener('click', () => (at === last ? leave() : void show(at + 1)));
 
   // Arrow keys and a presenter's remote turn the pages, except where a control or plot uses them.
   window.addEventListener('keydown', (e) => {
-    if (at < 0 || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
+    if (!at || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
     const el = e.target instanceof HTMLElement ? e.target : null;
     if (e.key === 'Escape') {
       if (!code.hidden) {
@@ -354,7 +336,7 @@ export function createTour(lab: Lab): Tour {
     if (e.key === 'ArrowRight' || e.key === 'PageDown') {
       if (at < last) void show(at + 1);
     } else if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
-      if (at > 0) void show(at - 1);
+      back();
     } else return;
     e.preventDefault();
   });

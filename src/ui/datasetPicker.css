@@ -1,25 +1,26 @@
-/* Dataset strip under the training bar (src/ui/datasetPicker.ts): a ruled index of datasets, the
-   "train on" control, and the point-data settings. */
+/* The datasets (src/ui/datasetPicker.ts): a strip of pictures on the black of the bar, and one row
+   under it with what is known about the chosen one and how much of it to train on. */
+
+.datasets {
+  padding: 0 var(--gutter) 16px;
+}
 
 .dsp {
   display: grid;
-  gap: 8px;
+  gap: 6px;
   min-width: 0;
 }
 
 /* One row of groups; scrolls sideways inside itself when the page is too narrow. */
 .dsp-index {
   display: flex;
-  gap: 0 20px;
+  gap: 0 clamp(14px, 1.8vw, 28px);
   min-width: 0;
+  margin-inline: -8px;
   overflow-x: auto;
   overscroll-behavior-x: contain;
   scroll-snap-type: x proximity;
-  scroll-padding-inline: 6px;
-  scrollbar-width: thin;
-  /* Room for the focus outline of the first and last item. */
-  padding: 0 6px 4px;
-  margin: 0 -6px -2px;
+  scrollbar-width: none;
 }
 
 /* Groups share the width by item count; on narrower screens names wrap onto two lines before the
@@ -27,7 +28,6 @@
 .dsp-group {
   flex-basis: auto;
   min-width: min-content;
-  border-top: 2px solid var(--ink);
 }
 
 .dsp-group-label {
@@ -36,11 +36,10 @@
   left: 0;
   width: max-content;
   margin: 0;
-  padding: 4px 0 3px;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
+  padding: 4px 8px 5px;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.35;
   color: var(--muted);
   white-space: nowrap;
 }
@@ -57,11 +56,10 @@
   grid-template-rows: auto 1fr;
   justify-items: start;
   align-content: start;
-  gap: 4px;
+  gap: 6px;
   min-width: 0;
-  padding: 5px 8px 6px;
+  padding: 8px 8px 7px;
   border: 0;
-  border-left: 1px solid var(--hair);
   background: transparent;
   color: var(--ink);
   text-align: left;
@@ -74,42 +72,36 @@
   outline-offset: -3px;
 }
 
-.dsp-item:first-child {
-  border-left-color: transparent;
-}
-
 .dsp-item:hover:not([aria-pressed='true']) {
-  background: var(--surface);
+  background: var(--fill);
 }
 
 .dsp-item[aria-pressed='true'] {
   background: var(--ink);
-  color: var(--bg);
-  border-left-color: var(--ink);
+  color: var(--on-ink);
   cursor: default;
 }
 
-/* Each item is followed by its hidden description, then the next item. */
-.dsp-item[aria-pressed='true'] + [hidden] + .dsp-item {
-  border-left-color: transparent;
+.dsp-item[aria-pressed='true']:focus-visible {
+  outline-color: var(--vermilion);
 }
 
 .dsp-preview {
   display: block;
-  border: 1px solid var(--hair);
-  background: var(--surface);
-}
-
-.dsp-item[aria-pressed='true'] .dsp-preview {
-  border-color: var(--bg);
 }
 
 .dsp-name {
-  font-size: 13px;
-  font-weight: 700;
+  font-size: 14px;
+  font-weight: 600;
   line-height: 1.15;
-  letter-spacing: -0.005em;
+  letter-spacing: -0.01em;
   text-wrap: balance;
+}
+
+@media (min-width: 1400px) {
+  .dsp-name {
+    white-space: nowrap;
+  }
 }
 
 /* Hyphenated names ("CIFAR-10") wrap only at spaces. */
@@ -124,75 +116,81 @@
   bottom: 0;
 }
 
-/* ── About the dataset · train on ── */
+/* ── What it is · how much of it ── */
 
 .dsp-row {
   display: flex;
   flex-wrap: wrap;
-  gap: 22px 40px;
-  align-items: start;
-  /* Two lines about the data and one while it loads: the page below stays where it is. */
-  min-height: 58px;
+  gap: 14px clamp(24px, 3vw, 48px);
+  align-items: end;
 }
 
 .dsp-about-col {
   position: relative;
-  flex: 1 1 380px;
+  flex: 1 1 340px;
+  align-self: center;
   min-width: 0;
-  display: grid;
-  gap: 4px;
 }
 
 .dsp-about {
   margin: 0;
-  font-size: 13.5px;
-  line-height: 1.4;
-  color: var(--ink-2);
-  max-width: 78ch;
+  max-width: 68ch;
   /* Two lines reserved, so hovering other datasets does not shift the page. */
   min-height: 2.8em;
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--muted);
 }
 
 .dsp-about b {
   color: var(--ink);
 }
 
-.dsp-facts {
-  font-family: var(--mono);
-  font-size: 12.5px;
-}
-
 .dsp-status {
   margin: 0;
-  font: 500 12.5px/1.4 var(--mono);
-  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
 }
 
 /* Lies in the gap below the text, so that nothing moves when it comes and goes. */
 .dsp-status:not(.is-error) {
   position: absolute;
-  top: calc(100% + 2px);
+  top: 100%;
   white-space: nowrap;
 }
 
-.dsp-train {
-  flex: 0 1 760px;
-  min-width: 0;
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: 4px 12px;
-  align-items: center;
-}
-
-.dsp-train > .label {
-  grid-row: 1;
-}
-
-.dsp-train-row {
+.dsp-settings {
   display: flex;
   flex-wrap: wrap;
+  align-items: end;
+  gap: 12px clamp(16px, 1.7vw, 26px);
+  min-width: 0;
+}
+
+.dsp-field {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.dsp-points {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 12px clamp(16px, 1.7vw, 26px);
+}
+
+.dsp-line {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.dsp-control {
+  display: flex;
   align-items: center;
-  gap: 6px 10px;
+  gap: 10px;
+  min-height: 32px;
 }
 
 .dsp-unit {
@@ -200,162 +198,51 @@
   color: var(--muted);
 }
 
-.dsp-train-hint {
-  grid-column: 1 / -1;
-  font-size: 12.5px;
-  max-width: none;
-}
-
 .dsp-seg button {
-  font-family: var(--mono);
-  letter-spacing: 0;
-  text-transform: none;
-  font-size: 12px;
-  padding: 4px 9px;
-}
-
-/* ── Point data ── */
-
-.dsp-points {
-  display: grid;
-  gap: 8px;
-  padding-top: 10px;
-  border-top: 1px solid var(--hair);
-}
-
-.dsp-points-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: end;
-  gap: 12px 28px;
-}
-
-.dsp-field {
-  display: grid;
-  gap: 4px;
-  min-width: 0;
-}
-
-.dsp-control {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.dsp-value {
-  min-width: 4ch;
-  font: 500 13px var(--mono);
+  min-height: 32px;
+  padding: 0 10px;
+  font-size: 13px;
   font-variant-numeric: tabular-nums;
 }
 
-.dsp-feats {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
+.dsp-value {
+  min-width: 3.4ch;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
 }
 
-.dsp-feat-note {
-  font-size: 12.5px;
-  max-width: none;
+.dsp-field .range {
+  width: 124px;
+}
+
+.dsp-regen {
+  height: 32px;
 }
 
 /* Indices of feature labels (x₁², sin x₂) as real sub- and superscripts. */
-.dsp sub,
-.dsp sup {
+.is-math sub,
+.is-math sup {
   font-size: 0.72em;
   line-height: 0;
 }
 
-/* Feature toggles: chips wide enough for "sin x₁". */
-.ds-feat {
-  height: 28px;
-  min-width: 34px;
-  padding: 0 8px;
-  border: 1.5px solid var(--ink);
-  background: transparent;
-  color: var(--ink);
-  font: 500 13px/1 var(--mono);
-  cursor: pointer;
-  white-space: nowrap;
-}
-
-.ds-feat:hover {
-  background: var(--hair);
-}
-
-.ds-feat[aria-pressed='true'] {
-  background: var(--ink);
-  color: var(--bg);
-}
-
-.ds-feat[aria-disabled='true'] {
-  cursor: not-allowed;
-}
-
-/* Range slider in the page's idiom: a 2 px ink rule with a square ink thumb. Also used in 03. */
-.ds-range {
-  -webkit-appearance: none;
-  appearance: none;
-  width: 128px;
-  height: 22px;
-  margin: 0;
-  background: transparent;
-  cursor: pointer;
-}
-
-.ds-range::-webkit-slider-runnable-track {
-  height: 2px;
-  background: var(--ink);
-}
-
-.ds-range::-moz-range-track {
-  height: 2px;
-  background: var(--ink);
-}
-
-.ds-range::-webkit-slider-thumb {
-  -webkit-appearance: none;
-  appearance: none;
-  width: 12px;
-  height: 18px;
-  margin-top: -8px;
-  border: 0;
-  border-radius: 0;
-  background: var(--ink);
-}
-
-.ds-range::-moz-range-thumb {
-  width: 12px;
-  height: 18px;
-  border: 0;
-  border-radius: 0;
-  background: var(--ink);
+@media (pointer: coarse) {
+  .dsp-seg button,
+  .dsp-regen {
+    min-height: 40px;
+  }
 }
 
 @media (max-width: 560px) {
-  .dsp-train {
-    grid-template-columns: minmax(0, 1fr);
+  .datasets {
+    padding-top: 10px;
   }
-  .dsp-train > .label {
-    grid-row: auto;
+  .dsp-about {
+    min-height: 4.2em;
   }
-  /* The page-wide rule turns segmented controls into a two-column grid on phones; these short
-     numeric options read better in one row. */
   .dsp-seg {
-    display: inline-flex;
     flex-wrap: nowrap;
-    border-width: 2px;
-  }
-  .dsp-seg button,
-  .dsp-seg button + button {
-    border: 0;
-    border-bottom: 0;
-    border-right: 0;
-  }
-  .dsp-seg button + button {
-    border-left: 2px solid var(--ink);
-  }
-  .dsp-points-row {
-    gap: 12px 20px;
   }
 }

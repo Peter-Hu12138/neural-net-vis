@@ -123,11 +123,11 @@ test('the dot can be dragged and moved with the keyboard, and the boundary follo
   await expect.poll(() => acc(page)).toBeLessThan(0.95);
   expect(await num(page, WEIGHT)).toBe(held);
   // Keyboard: one nudge to the right, and the steps of the section above stay where they are.
-  const step = await page.locator('.bp-title .mono').textContent();
+  const step = await page.locator('.bp-title .bp-count').textContent();
   await plot.focus();
   await page.keyboard.press('ArrowRight');
   await expect.poll(() => num(page, WEIGHT)).toBeGreaterThan(held);
-  expect(await page.locator('.bp-title .mono').textContent()).toBe(step);
+  expect(await page.locator('.bp-title .bp-count').textContent()).toBe(step);
   expect(await plot.getAttribute('aria-valuetext')).toMatch(/loss/);
 });
 

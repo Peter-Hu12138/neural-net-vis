@@ -1,0 +1,109 @@
+/* The front page: a poster in two inks that a small network prints while it learns (src/ui/poster.ts). */
+
+.poster {
+  --poster-paper: #ffffff;
+  --poster-red: var(--vermilion);
+  --poster-type: var(--black);
+  position: relative;
+  overflow: hidden;
+  /* The lab's control bar shows below it. */
+  height: calc(100svh - 72px);
+  min-height: 560px;
+  /* Before the first picture, and without JavaScript: the even screen of a network that knows nothing. */
+  --cell: clamp(12px, 1.19vw, 24px);
+  background:
+    radial-gradient(circle, var(--poster-red) 28%, transparent 29.5%) calc(var(--cell) / -2) calc(var(--cell) / -2) / var(--cell) var(--cell),
+    radial-gradient(circle, var(--poster-red) 28%, transparent 29.5%) 0 0 / var(--cell) var(--cell),
+    var(--poster-paper);
+  color: var(--poster-type);
+}
+
+.poster.is-printed {
+  background: var(--poster-paper);
+}
+
+.poster-raster {
+  position: absolute;
+  inset: 0;
+  cursor: crosshair;
+}
+
+.poster-name {
+  position: absolute;
+  top: 0.02em;
+  left: -0.015em;
+  margin: 0;
+  font-size: min(21.5vw, 38vh);
+  font-weight: 800;
+  font-stretch: 112%;
+  line-height: 0.86;
+  letter-spacing: -0.06em;
+  /* A click on the name is a click on the picture. */
+  pointer-events: none;
+}
+
+.poster-words {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  display: grid;
+  gap: 16px;
+  /* As wide as the black column of the lab below, which goes on from here. */
+  width: var(--spine);
+  padding: 26px 24px 30px var(--gutter);
+}
+
+.poster-words p {
+  margin: 0;
+}
+
+.poster-claim {
+  font-size: 34px;
+  font-weight: 800;
+  line-height: 1.02;
+  letter-spacing: -0.03em;
+  text-wrap: balance;
+}
+
+.poster-live {
+  /* Its longest sentence takes two lines: the words above it do not move when it comes. */
+  min-height: 2lh;
+  font-variant-numeric: tabular-nums;
+}
+
+.poster-run {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+@media (max-width: 720px) {
+  .poster {
+    height: auto;
+    min-height: calc(100svh - 64px);
+    display: grid;
+    align-items: end;
+    /* Room for the name and the spiral above the words. */
+    padding-top: max(300px, 44svh);
+  }
+
+  .poster-name {
+    font-size: 29.4vw;
+  }
+
+  .poster-words {
+    position: relative;
+    width: 100%;
+    padding: 20px var(--gutter) 24px;
+  }
+
+  .poster-claim {
+    font-size: 30px;
+  }
+}

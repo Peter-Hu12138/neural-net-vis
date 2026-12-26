@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 /**
- * Section 10 Attribution: four maps of why the network predicts what it does, for the current
+ * Attribution: four maps of why the network predicts what it does, for the current
  * input and a chosen digit. Screenshots land in docs/screenshots/12-attribution-*.png.
  */
 
@@ -173,18 +173,18 @@ test('explains the prediction four ways, pins a chosen digit and follows the inp
   expect(c.gap).toMatch(/^off by [\d.e−]+(, |: )(<0\.1|\d+(\.\d)?)% of the score change(, (<0\.1|\d+(\.\d)?)% of Σ\|IG\|)?$/);
   await expect(page.locator('#attr-check')).toHaveAttribute('title', /Σ\|IG\| = [\d.]+ \(the total size of all the pixel attributions\)\. The gap is measured against the score change\./);
 
-  // One type scale with the other sections: 16/800 panel titles, 13 px hints, tags ≥ 9 px.
+  // One type scale with the other sections: 19/800 panel titles, nothing below 13 px.
   const type = await page.evaluate(() => {
     const f = (sel: string) => getComputedStyle(document.querySelector(sel)!);
     return { title: [f('#attr-root .attr-title').fontSize, f('#attr-root .attr-title').fontWeight], hint: f('#attr-root .attr-text .hint').fontSize, tag: f('#attr-root .attr-tag').fontSize };
   });
-  expect(type).toEqual({ title: ['16px', '800'], hint: '13px', tag: '9px' });
+  expect(type).toEqual({ title: ['19px', '800'], hint: '13px', tag: '13px' });
 
-  // The shared status row is one 28 px line, busy or not, and nothing below it moves.
+  // The shared status row is one line, busy or not, and nothing below it moves.
   const idle = await statusLayout(page);
   const busy = await statusLayout(page, true);
-  expect(idle.statusHeight).toBe(28);
-  expect(busy).toEqual({ state: 'busy', statusHeight: 28, layoutTop: idle.layoutTop });
+  expect(idle.statusHeight).toBeLessThanOrEqual(44);
+  expect(busy).toEqual({ state: 'busy', statusHeight: idle.statusHeight, layoutTop: idle.layoutTop });
   await expect(page.locator('#attr-root .synced-progress')).toBeVisible();
   await resultFor(page, /^test:0\|\d$/);
   await expect(page.locator('#attr-root .synced-progress')).toBeHidden();
@@ -370,7 +370,7 @@ test('a new network clears the maps at once; an invalid one waits, keeping the p
     ];
     r.store.emit('model');
   });
-  await expect(page.locator('#attr-notice')).toHaveText('Fix the architecture in 01 to see attributions.');
+  await expect(page.locator('#attr-notice')).toHaveText('Fix the network in Architecture to see attributions.');
   await expect(root(page)).toHaveAttribute('data-result-key', '');
   expect(await colours(page, 'attr-map-integrated')).toBeLessThanOrEqual(3);
   await expect(page.locator('#attr-pred')).toHaveText('Will explain digit 3 once the architecture is fixed.');
@@ -405,11 +405,11 @@ test('390 px phone screen: panels wrap two per row, no sideways scrolling', asyn
   const w = await page.locator('#attr-map-integrated').evaluate((c) => c.getBoundingClientRect().width);
   expect(w).toBeGreaterThanOrEqual(112);
   await expect(page.locator('#attr-pred')).toBeVisible();
-  // The status row stays one 28 px line on a phone too, also while computing.
+  // The status row stays one line on a phone too, also while computing.
   const idle = await statusLayout(page);
   const busy = await statusLayout(page, true);
-  expect(idle.statusHeight).toBe(28);
-  expect(busy).toEqual({ state: 'busy', statusHeight: 28, layoutTop: idle.layoutTop });
+  expect(idle.statusHeight).toBeLessThanOrEqual(44);
+  expect(busy).toEqual({ state: 'busy', statusHeight: idle.statusHeight, layoutTop: idle.layoutTop });
   await resultFor(page, /^test:0\|\d$/);
   await shot(page, '12-attribution-phone.png');
 
@@ -601,7 +601,7 @@ test('3-D points at phone width and in the dark: the slice through the point, th
   expect(right).toBeLessThanOrEqual(390 - 16 + 0.5);
   // The status row stays one line here too.
   const idle = await statusLayout(page);
-  expect(idle.statusHeight).toBe(28);
+  expect(idle.statusHeight).toBeLessThanOrEqual(44);
   await shot(page, '12-attribution-points-phone.png');
 
   // Dark theme: the plane redraws from the dark tokens.

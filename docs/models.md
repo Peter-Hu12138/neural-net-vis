@@ -1,6 +1,6 @@
 # Pretrained models and transfer learning
 
-Section 01 of the page has three views, chosen with the tabs under the **Weights** line:
+Architecture has three views, chosen with the tabs under the **Weights** line:
 
 - **Layers**: the architecture builder, with a **Freeze** button on every layer.
 - **Pretrained**: a small model zoo of four networks trained in advance with the app's own engine

@@ -1,0 +1,153 @@
+/* Colour. The page is printed in three inks, black, vermilion and white, plus a pale grey and a blue
+   that stands for negative numbers. Every section lies on one of four grounds, and whatever is in it
+   takes its colours from the ground, so a button or a label looks right wherever it is put:
+
+     ink    black       settings: the control bar, the datasets, the layers
+     paper  white       pictures: the network, the curves
+     red    vermilion   where the reader puts something in: a drawing, a photo, points
+     pale   grey        what is read off the network: weights, distributions
+
+   Black and vermilion are the same by day and by night; paper and grey turn dark with the theme.
+   Canvases always stand on paper or on a paper card (src/ui/theme.ts reads their colours).
+
+   The properties are registered, so that a browser without light-dark() shows the day theme and
+   scripts read plain colours. Text on its ground has a contrast of at least 4.5:1. */
+@property --bg { syntax: '<color>'; inherits: true; initial-value: #ffffff; }
+@property --surface { syntax: '<color>'; inherits: true; initial-value: #ffffff; }
+@property --fill { syntax: '<color>'; inherits: true; initial-value: #ebebe8; }
+@property --ink { syntax: '<color>'; inherits: true; initial-value: #0b0b0a; }
+@property --on-ink { syntax: '<color>'; inherits: true; initial-value: #ffffff; }
+@property --ink-2 { syntax: '<color>'; inherits: true; initial-value: #33332f; }
+@property --muted { syntax: '<color>'; inherits: true; initial-value: #5c5c55; }
+@property --hair { syntax: '<color>'; inherits: true; initial-value: #d6d6d0; }
+@property --accent { syntax: '<color>'; inherits: true; initial-value: #e02b06; }
+@property --on-accent { syntax: '<color>'; inherits: true; initial-value: #ffffff; }
+@property --neg { syntax: '<color>'; inherits: true; initial-value: #1747d1; }
+@property --cat-0 { syntax: '<color>'; inherits: true; initial-value: #1747d1; }
+@property --cat-1 { syntax: '<color>'; inherits: true; initial-value: #e02b06; }
+@property --cat-2 { syntax: '<color>'; inherits: true; initial-value: #996e00; }
+@property --cat-3 { syntax: '<color>'; inherits: true; initial-value: #006a50; }
+@property --cat-4 { syntax: '<color>'; inherits: true; initial-value: #dc007e; }
+@property --cat-5 { syntax: '<color>'; inherits: true; initial-value: #227f00; }
+@property --cat-6 { syntax: '<color>'; inherits: true; initial-value: #8000e8; }
+@property --cat-7 { syntax: '<color>'; inherits: true; initial-value: #820057; }
+@property --cat-8 { syntax: '<color>'; inherits: true; initial-value: #3f3f3b; }
+@property --cat-9 { syntax: '<color>'; inherits: true; initial-value: #6e6e67; }
+@property --field-0 { syntax: '<color>'; inherits: true; initial-value: #2b5cff; }
+@property --field-1 { syntax: '<color>'; inherits: true; initial-value: #ff3a17; }
+@property --field-2 { syntax: '<color>'; inherits: true; initial-value: #ffb800; }
+@property --field-3 { syntax: '<color>'; inherits: true; initial-value: #00a886; }
+
+:root {
+  --vermilion: #ff3a17;
+  --black: #0b0b0a;
+
+  /* What the reader's system asks for, unless the page is told otherwise. */
+  --scheme: light dark;
+
+  --sans: 'Archivo', 'Helvetica Neue', Helvetica, Arial, sans-serif;
+  /* For code, formulas and matrices only; everything else is Archivo with figures of one width. */
+  --mono: 'IBM Plex Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+
+  /* The sheet: its margin, the width of the black column (the poster's block of words is as wide),
+     and the margin that keeps the bands readable on very wide windows. */
+  --gutter: clamp(16px, 2.8vw, 40px);
+  --spine: clamp(352px, 30vw, 470px);
+  --band: max(var(--gutter), calc((100vw - 1760px) / 2));
+  --gap: 28px;
+}
+
+:root[data-theme='light'] {
+  --scheme: light;
+}
+
+:root[data-theme='dark'] {
+  --scheme: dark;
+}
+
+:root,
+[data-ground='paper'] {
+  color-scheme: var(--scheme);
+  --bg: light-dark(#ffffff, #171716);
+  --surface: light-dark(#ffffff, #171716);
+  --fill: light-dark(#ebebe8, #2f2f2c);
+  --ink: light-dark(#0b0b0a, #f6f6f2);
+  --on-ink: light-dark(#ffffff, #171716);
+  --ink-2: light-dark(#33332f, #cfcfc8);
+  --muted: light-dark(#5c5c55, #a3a39b);
+  --hair: light-dark(#d6d6d0, #3b3b37);
+  /* The vermilion of the poster is too light for words on white: this is its darker shade. */
+  --accent: light-dark(#e02b06, #ff4a28);
+  --on-accent: light-dark(#ffffff, #0b0b0a);
+  --neg: light-dark(#1747d1, #5b8dff);
+
+  /* The classes. 0 and 1 are the page's blue and red, as in the maps of weights: one pair of colours
+     for everything two-sided. Marks also differ in shape or carry their numeral. Measured (OKLab
+     distance × 100): the closest two are 11.2 apart by day and 12.5 by night, and all are clear of
+     the ink that marks the current input and the mistakes. e2e/embedding.spec.ts checks this. */
+  --cat-0: light-dark(#1747d1, #5b8dff);
+  --cat-1: light-dark(#e02b06, #ff4a28);
+  --cat-2: light-dark(#996e00, #e0b000);
+  --cat-3: light-dark(#006a50, #02b49b);
+  --cat-4: light-dark(#dc007e, #ff00a4);
+  --cat-5: light-dark(#227f00, #5dc900);
+  --cat-6: light-dark(#8000e8, #b87fff);
+  --cat-7: light-dark(#820057, #ff89f8);
+  --cat-8: light-dark(#3f3f3b, #c6c6be);
+  --cat-9: light-dark(#6e6e67, #8d8d85);
+  /* Regions of a map are thinned with paper, so they start from brighter inks. */
+  --field-0: light-dark(#2b5cff, #5b8dff);
+  --field-1: light-dark(#ff3a17, #ff4a28);
+  --field-2: light-dark(#ffb800, #e0b000);
+  --field-3: light-dark(#00a886, #02b49b);
+}
+
+[data-ground='pale'] {
+  color-scheme: var(--scheme);
+  --bg: light-dark(#ebebe8, #242422);
+  --surface: light-dark(#ffffff, #171716);
+  --fill: light-dark(#ffffff, #3a3a36);
+  --ink: light-dark(#0b0b0a, #f6f6f2);
+  --on-ink: light-dark(#ffffff, #171716);
+  --ink-2: light-dark(#33332f, #cfcfc8);
+  --muted: light-dark(#5c5c55, #a3a39b);
+  --hair: light-dark(#c9c9c3, #4a4a45);
+  --accent: light-dark(#c92400, #ff5a3a);
+  --on-accent: light-dark(#ffffff, #0b0b0a);
+  --neg: light-dark(#1747d1, #7ba0ff);
+}
+
+[data-ground='ink'] {
+  color-scheme: dark;
+  --bg: #0b0b0a;
+  --surface: #1b1b19;
+  --fill: #2b2b28;
+  --ink: #ffffff;
+  --on-ink: #0b0b0a;
+  --ink-2: #dcdcd6;
+  --muted: #a8a8a0;
+  --hair: #3a3a36;
+  --accent: #ff3a17;
+  --on-accent: #0b0b0a;
+  --neg: #7f9fff;
+}
+
+[data-ground='red'] {
+  color-scheme: light;
+  --bg: #ff3a17;
+  --surface: #ffffff;
+  --fill: #ffffff;
+  --ink: #0b0b0a;
+  --on-ink: #ffffff;
+  --ink-2: #0b0b0a;
+  --muted: #240600;
+  --hair: rgb(11 11 10 / 0.3);
+  --accent: #ffffff;
+  --on-accent: #0b0b0a;
+  --neg: #0b0b0a;
+}
+
+[data-ground] {
+  background: var(--bg);
+  color: var(--ink);
+}

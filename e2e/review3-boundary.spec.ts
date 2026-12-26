@@ -164,11 +164,7 @@ test('BND-3: feature maps on a 3-D slice show the feature’s real value, not fu
       const dpr = c.width / c.getBoundingClientRect().width;
       const d = c.getContext('2d')!.getImageData(Math.round((x + s / 2) * dpr), Math.round((y + s / 2) * dpr), 1, 1).data;
       const cs = getComputedStyle(document.documentElement);
-      const hex = (n: string) => {
-        const h = cs.getPropertyValue(n).trim().slice(1);
-        return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16));
-      };
-      const surf = hex('--surface');
+      const surf = cs.getPropertyValue('--surface').match(/[\d.]+/g)!.map(Number);
       return Math.hypot(d[0] - surf[0], d[1] - surf[1], d[2] - surf[2]);
     });
   };
@@ -236,7 +232,7 @@ test('design-1: every class has its own shape in 03 and 07, in the plots and the
   const shapes = await page.locator('#boundary .bd-key svg').evaluateAll((els) => els.slice(0, 4).map((e) => (e as SVGElement).dataset.shape));
   expect(new Set(shapes).size).toBe(4);
   await expect(page.locator('#boundary .bd-class svg')).toHaveCount(4);
-  await expect(page.locator('#boundary .bd-key')).toContainText('Test: outline');
+  await expect(page.locator('#boundary .bd-key')).toContainText('TrainingTest');
   const counts = await page.locator('#datapanel .dp-counts svg').evaluateAll((els) => els.map((e) => (e as SVGElement).dataset.shape));
   expect(counts).toEqual(shapes);
   await page.locator('#datapanel .dp-plot').first().scrollIntoViewIfNeeded();
@@ -257,7 +253,7 @@ test('design-7, design-13: 02 marks the input with the cross and shows frozen la
   await open(page);
   await switchTo(page, 'circle');
   await settled(page, '#netview .canvas-box canvas');
-  await expect(page.locator('#netview .nv-plane-note')).toContainText('red cross marks the current input');
+  await expect(page.locator('#netview .nv-plane-note')).toContainText('cross marks the current input');
   await expect(page.locator('#netview .nv-frozen-key')).toBeHidden();
   await page.evaluate(() => (window as any).raster.actions.setFrozen(0, true));
   await expect(page.locator('#netview .canvas-box canvas')).toHaveAttribute('data-frozen', 'Dense 1');

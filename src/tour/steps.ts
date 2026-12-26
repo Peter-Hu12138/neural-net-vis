@@ -9,7 +9,7 @@ import type { SketchDigit } from '../ui/sketches';
 import type { Valley } from '../ui/valley';
 import { ENGINE_LINES, excerpt, type Excerpt } from './code';
 import { bestLine, lineOf, type Line } from './line';
-import { FEW, LINE, MANY, SPIRAL, XOR_BENT, XOR_FLAT, XOR_LINE, type Scene } from './scenes';
+import { FEW, LINE, MANY, XOR_BENT, XOR_FLAT, XOR_LINE, type Scene } from './scenes';
 
 /** The parts of the lab the tour puts to work. */
 export interface Lab {
@@ -38,7 +38,7 @@ export interface Try {
 
 export interface Step {
   /** Which of the lab's sections are on stage (see tour.css). */
-  stage: 'spiral' | 'plane' | 'valley' | 'fit' | 'digits' | 'contents';
+  stage: 'plane' | 'valley' | 'fit' | 'digits' | 'contents';
   title: string;
   /** Paragraphs, as HTML. */
   text(): string[];
@@ -175,22 +175,10 @@ export function makeSteps(lab: Lab): Step[] {
 
   return [
     {
-      stage: 'spiral',
-      title: 'How a neural network learns',
-      text: () => [
-        'Seven short steps, from one straight line to a network that reads your handwriting. They take about five minutes.',
-        'Nothing here is a recording. The network you see started from random weights when you opened this page, and it is learning to tell two spirals apart right now, in your browser.',
-      ],
-      readings: () => [newPoints(), { value: int(store.status?.seen ?? 0), label: 'examples seen so far' }],
-      tries: [],
-      code: [],
-      enter: () => begin(SPIRAL),
-    },
-    {
       stage: 'plane',
       title: 'Draw a line',
       text: () => [
-        'A network without hidden layers can do one thing: draw a straight line. It multiplies each coordinate by a weight, adds a bias, and answers orange where the sum is positive.',
+        'A network without hidden layers can do one thing: draw a straight line. It multiplies each coordinate by a weight, adds a bias, and answers red where the sum is positive.',
         'The weights start out random, and so does the line. After every ten points the network shifts them a little, to be less wrong. That is all training is.',
       ],
       formula: `${V('z')} = ${V('w', '1')}${V('x', '1')} + ${V('w', '2')}${V('x', '2')} + ${V('b')}`,

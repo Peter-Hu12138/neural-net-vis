@@ -1,4 +1,13 @@
-/** Reads the CSS colour tokens so canvas drawings follow the page theme. */
+/**
+ * What canvases need to look like the page: its colours, read from src/tokens.css, and its typefaces.
+ * Every canvas stands on paper or on a paper card, so one set of colours will do; it changes with the
+ * theme only.
+ */
+
+/** Everything on a canvas is set in Archivo… */
+export const SANS = "Archivo, 'Helvetica Neue', Helvetica, Arial, sans-serif";
+/** …except matrices of numbers, whose digits line up. */
+export const MONO = "'IBM Plex Mono', ui-monospace, monospace";
 
 export interface Palette {
   bg: string;
@@ -11,7 +20,8 @@ export interface Palette {
   neg: string;
   /** Class colours --cat-0 … --cat-9 (class k uses cat[k % 10]). */
   cat: string[];
-  rgb: { surface: RGB; ink: RGB; accent: RGB; neg: RGB; hair: RGB; cat: RGB[] };
+  /** `field`: the inks that a map's regions are printed in, thinned by how unsure the network is. */
+  rgb: { surface: RGB; ink: RGB; accent: RGB; neg: RGB; hair: RGB; cat: RGB[]; field: RGB[] };
 }
 
 export type RGB = [number, number, number];
@@ -44,10 +54,11 @@ export function palette(): Palette {
     neg: v('--neg'),
   };
   const cat = Array.from({ length: 10 }, (_, k) => cs.getPropertyValue(`--cat-${k}`).trim() || p.ink);
+  const field = cat.map((c, k) => cs.getPropertyValue(`--field-${k}`).trim() || c);
   cached = {
     ...p,
     cat,
-    rgb: { surface: parse(p.surface), ink: parse(p.ink), accent: parse(p.accent), neg: parse(p.neg), hair: parse(p.hair), cat: cat.map(parse) },
+    rgb: { surface: parse(p.surface), ink: parse(p.ink), accent: parse(p.accent), neg: parse(p.neg), hair: parse(p.hair), cat: cat.map(parse), field: field.map(parse) },
   };
   return cached;
 }

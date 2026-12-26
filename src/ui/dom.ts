@@ -93,4 +93,28 @@ export function digitChips(selected: number | null, onPick: (d: number) => void,
   return wrap;
 }
 
+const SUBS: Record<string, string> = { '₀': '0', '₁': '1', '₂': '2', '₃': '3' };
+const SUPS: Record<string, string> = { '²': '2', '³': '3' };
+
+/**
+ * A feature label such as "x₁²" or "sin x₂" as text with <sub>/<sup> elements, so indices line up
+ * in any font (few fonts carry subscript digits).
+ */
+export function mathLabel(label: string): HTMLElement {
+  const frag = h('span', { class: 'is-math' });
+  let text = '';
+  const flush = () => {
+    if (text) frag.append(text);
+    text = '';
+  };
+  for (const ch of label) {
+    if (SUBS[ch] || SUPS[ch]) {
+      flush();
+      frag.append(h(SUBS[ch] ? 'sub' : 'sup', null, SUBS[ch] ?? SUPS[ch]));
+    } else text += ch;
+  }
+  flush();
+  return frag;
+}
+
 export { fmt, int, pct } from './format';

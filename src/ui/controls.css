@@ -1,11 +1,107 @@
-/* Training bar: the speed control sits between the transport buttons and the live stats. */
+/* The training bar (src/ui/controls.ts): black, with Play as a red square in its corner. */
 
-.bar-speed {
-  align-self: center;
+.bar {
+  position: sticky;
+  top: env(safe-area-inset-top, 0px);
+  z-index: 20;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 clamp(16px, 2vw, 32px);
+  min-height: 72px;
+  padding-right: var(--gutter);
 }
 
-.bar-speed .seg button {
-  padding: 5px 9px;
+.bar-group {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.play {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 72px;
+  height: 72px;
+  margin-right: 12px;
+  padding: 0;
+  border: 0;
+  background: var(--vermilion);
+  color: #ffffff;
+  cursor: pointer;
+}
+
+.play:hover:not(:disabled) {
+  background: #f43310;
+}
+
+/* While it trains, the square is white: the brightest spot of the bar is the one that stops it. */
+.play[aria-pressed='true'],
+.play[aria-pressed='true']:hover:not(:disabled) {
+  background: #ffffff;
+  color: var(--vermilion);
+}
+
+.play:disabled {
+  background: #3a3a36;
+  color: #77776f;
+  cursor: not-allowed;
+}
+
+.play svg {
+  width: 26px;
+  height: 26px;
+  fill: currentColor;
+}
+
+.play:focus-visible {
+  outline-offset: -6px;
+}
+
+.bar-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px clamp(14px, 1.7vw, 24px);
+}
+
+.stat {
+  display: grid;
+  gap: 1px;
+  min-width: 62px;
+}
+
+.stat b {
+  font-size: 21px;
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.bar-hyper {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 8px 14px;
+  margin-left: auto;
+}
+
+.bar-hyper .field {
+  gap: 2px;
+}
+
+.bar-hyper .select select {
+  height: 32px;
+}
+
+/* The speed stands between the buttons and the figures, its name beside it. */
+.bar-speed {
+  grid-auto-flow: column;
+  align-items: center;
+  gap: 10px;
 }
 
 /* The phone version of the speed control (a menu in the button row); hidden on wider screens. */
@@ -24,33 +120,122 @@
   white-space: nowrap;
 }
 
-.bar .stat b {
-  white-space: nowrap;
+/* How far the epoch is: a red line along the foot of the bar. */
+.bar-epoch {
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 3px;
+  background: var(--vermilion);
+  transform: scaleX(var(--epoch, 0));
+  transform-origin: 0 0;
+  pointer-events: none;
 }
 
+/* Laptops: the bar stays one line, with room for longer numbers. */
+@media (min-width: 1100px) and (max-width: 1339px) {
+  .bar {
+    column-gap: 16px;
+  }
+  .bar-speed {
+    gap: 0;
+  }
+  .bar-speed .label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .bar-stats {
+    gap: 12px;
+  }
+  .stat {
+    min-width: 58px;
+  }
+  .bar-hyper {
+    gap: 8px;
+  }
+  .bar-group .btn {
+    padding: 0 11px;
+  }
+}
+
+/* Two rows, below the width that holds everything. */
+@media (max-width: 1099px) {
+  .bar {
+    row-gap: 12px;
+    padding-bottom: 14px;
+  }
+  .bar-stats,
+  .bar-hyper {
+    padding-left: var(--gutter);
+  }
+}
+
+/* On a phone only the row with Play stays when the page scrolls: the figures and the settings go
+   with the page, so the bar never covers what is being drawn or clicked. */
 @media (max-width: 560px) {
-  /* The sticky bar must not grow on a phone (it would cover what is being drawn or clicked), so the
-     speed becomes a menu in the button row and the buttons get a little more compact. */
+  .bar {
+    display: contents;
+  }
+  .bar-group {
+    position: sticky;
+    top: env(safe-area-inset-top, 0px);
+    z-index: 20;
+    padding-right: 8px;
+    background: var(--bg);
+  }
+  .bar-group .play {
+    width: 56px;
+    height: 56px;
+    margin-right: 4px;
+  }
+  .bar-group .btn {
+    height: 40px;
+    padding: 0 10px;
+  }
   .bar .bar-speed {
     display: none;
   }
   .bar .bar-speed-menu {
-    display: grid;
-    margin-left: 4px;
+    display: block;
+    margin-left: auto;
+  }
+  .bar-speed-menu .label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
   .bar-speed-menu select {
-    font-size: 13px;
+    height: 40px;
+    padding: 0 26px 0 10px;
   }
-  .bar-group {
-    gap: 6px;
+  .bar-stats,
+  .bar-hyper {
+    display: grid;
+    margin: 0;
+    padding: 14px var(--gutter) 0;
+    background: var(--bg);
+    color: var(--ink);
   }
-  .bar-group .btn {
-    height: 30px;
-    padding: 0 8px;
-    font-size: 10.5px;
+  .bar-stats {
+    grid-template-columns: repeat(4, auto);
+    justify-content: space-between;
   }
-  .bar-group .play {
-    width: 44px;
-    height: 44px;
+  .stat {
+    min-width: 0;
+  }
+  .bar-hyper {
+    grid-template-columns: 1fr 1fr 1.25fr;
+    gap: 8px;
+    padding-bottom: 6px;
+  }
+  .bar-hyper .select select {
+    height: 40px;
+  }
+  .bar-epoch {
+    display: none;
   }
 }

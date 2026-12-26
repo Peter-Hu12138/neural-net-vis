@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 
 /**
- * Third review, section 01 and the data it reads: damaged model files are refused before they
+ * Third review, Architecture and the data it reads: damaged model files are refused before they
  * touch the page (MOD-2, MOD-4), keep-weights edits follow the layers (MOD-3), the Weights line
  * after such an edit (MOD-6), the early transfer table (MOD-7), the sine features' label (DATA-3),
  * uploads on a transparent background (DATA-7) and the accuracies docs/models.md quotes (DATA-8,
@@ -156,8 +156,8 @@ test('keep trained weights: removing a hidden layer drops its weights, and the o
     return { first: same(now[0], w.before[0]), output: same(now[4], w.before[2]), frozen: w.raster.store.frozen };
   });
   expect(added).toEqual({ first: true, output: true, frozen: [false, false, true] });
-  await expect(page.locator('.builder-keep .hint')).toContainText(
-    'as long as its size and the size of its input stay the same, even with a new activation. A layer whose size or input size changes starts from random weights.',
+  await expect(page.locator('.builder-keep .hint').first()).toContainText(
+    'as long as its size and the size of its input stay the same, even with a new activation. The others start from random weights.',
   );
 });
 
@@ -196,7 +196,7 @@ test('the early transfer table leaves out the Fine-tuned column, which would rep
   await expect(page.locator('.model-measured')).toContainText('Control: with nothing copied (random, untrained conv filters, frozen, and a dense layer that learns from random weights)');
 });
 
-/** Every word section 01 shows or puts in a tooltip, for vocabulary checks. */
+/** Every word Architecture shows or puts in a tooltip, for vocabulary checks. */
 const sectionWords = (page: Page) =>
   page.evaluate(() => {
     const sec = document.getElementById('architecture')!;
@@ -252,12 +252,12 @@ test('the Pretrained tab leads with a measurement only on a dataset it was measu
 test('the sine feature is labelled sin πx₁ wherever it is shown', async ({ page }) => {
   await open(page);
   await switchTo(page, 'circle');
-  const chip = page.locator('#datasets .ds-feat[data-feature="sin x1"]');
+  const chip = page.locator('#architecture .feat[data-feature="sin x1"]');
   await expect(chip).toHaveAttribute('aria-label', 'sin\u00a0πx₁'); // a no-break space
   await expect(chip).toHaveText('sin πx1'); // the index is a <sub>
   await chip.click();
   await page.waitForFunction(() => (window as unknown as { raster: Raster }).raster.store.net.getWeights()[0].length === 8 * 3);
-  await expect(page.locator('#builder .builder-input')).toHaveText('3 features: x₁, x₂, sin πx₁');
+  await expect(page.locator('#builder .builder-input')).toHaveText('3 features');
   // 07's readout of the current input: the label next to the value sin(π·x₁).
   const row = page.locator('#datapanel .dp-vec tr', { hasText: 'sin πx1' });
   await expect(row).toHaveCount(1);
@@ -266,7 +266,7 @@ test('the sine feature is labelled sin πx₁ wherever it is shown', async ({ pa
     return [p.x[0], p.x[2]];
   });
   expect(s).toBeCloseTo(Math.sin(Math.PI * x1), 5);
-  await expect(page.locator('#datasets .ds-feat')).toHaveCount(7);
+  await expect(page.locator('#architecture .feat')).toHaveCount(7);
 });
 
 test('the longer sine labels fit at phone width, in the dark theme', async ({ page }) => {
@@ -274,16 +274,16 @@ test('the longer sine labels fit at phone width, in the dark theme', async ({ pa
   await page.emulateMedia({ colorScheme: 'dark' });
   await open(page);
   await switchTo(page, 'circle');
-  for (const id of ['sin x1', 'sin x2']) await page.locator(`#datasets .ds-feat[data-feature="${id}"]`).click();
+  for (const id of ['sin x1', 'sin x2']) await page.locator(`#architecture .feat[data-feature="${id}"]`).click();
   await page.waitForFunction(() => (window as unknown as { raster: Raster }).raster.store.net.getWeights()[0].length === 8 * 4);
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow, 'no horizontal scrolling at 390 px').toBeLessThanOrEqual(0);
-  for (const chip of await page.locator('#datasets .ds-feat').all()) {
+  for (const chip of await page.locator('#architecture .feat').all()) {
     const box = (await chip.boundingBox())!;
     expect(box.x, 'chips stay on screen').toBeGreaterThanOrEqual(0);
     expect(box.x + box.width, 'chips stay on screen').toBeLessThanOrEqual(390);
   }
-  await expect(page.locator('#builder .builder-input')).toHaveText('4 features: x₁, x₂, sin πx₁, sin πx₂');
+  await expect(page.locator('#builder .builder-input')).toHaveText('4 features');
 });
 
 /** A PNG drawn in the page: `paint` gets a transparent 200 × 200 canvas. */
@@ -348,6 +348,6 @@ test('the page measures the test accuracies docs/models.md quotes for it', async
     const acc = await raster(page, (r) => r.store.evals[0].acc);
     const quoted = doc.match(new RegExp(`([\\d.]+)% \\(${label}\\)`))?.[1];
     expect(quoted, `docs/models.md on ${name}`).toBe((acc * 100).toFixed(2));
-    await expect(page.locator('#model-eval')).toContainText(`Test accuracy here: ${(acc * 100).toFixed(1)}% on 2,000 test`);
+    await expect(page.locator('#model-eval')).toContainText(`${(acc * 100).toFixed(1)}% right on 2,000 test`);
   }
 });

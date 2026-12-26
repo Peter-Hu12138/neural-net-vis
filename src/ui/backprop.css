@@ -1,55 +1,283 @@
-/* 06 Backpropagation: per-dataset additions. */
+/* Backpropagation, first half: one example, step by step (src/ui/backprop.ts). The settings and the
+   steps continue the page's black column, and the field beside it shows the step. Both reach the
+   edges of the window. */
+
+.bp {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  margin-inline: calc(-1 * var(--band));
+}
+
+.bp-side,
+.bp-main {
+  display: grid;
+  align-content: start;
+  min-width: 0;
+  padding: 28px var(--band) 36px;
+}
+
+.bp-side {
+  gap: 24px;
+}
+
+.bp-main {
+  gap: 22px;
+}
+
+@media (min-width: 900px) {
+  .bp {
+    grid-template-columns: calc(
+        var(--band) - var(--gutter) + var(--spine)
+      ) minmax(0, 1fr);
+  }
+  .bp-side {
+    padding-right: 24px;
+  }
+  .bp-main {
+    padding-left: clamp(24px, 2.8vw, 40px);
+  }
+}
+
+/* ── The example and the steps ────────────────────────── */
+
+.bp-side .sub {
+  margin-bottom: 6px;
+}
+
+.bp-sample {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+
+.bp-sample canvas {
+  display: block;
+  image-rendering: pixelated;
+}
+
+/* A point dataset's example is a small map of the plane, not pixels: draw it smoothly. */
+.bp-sample.is-points canvas {
+  image-rendering: auto;
+}
+
+.bp-about {
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+}
+
+.bp-about > :first-child {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+/* Ten classes: two even rows. */
+.bp-side .chips:has(> :nth-child(10)) {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+.bp-target-name {
+  margin-top: 8px;
+}
+
+.bp-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.steps {
+  position: relative;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.steps .phase {
+  padding: 16px 0 4px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.steps .phase:first-child {
+  padding-top: 0;
+}
+
+.steps li button {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  gap: 8px;
+  align-items: center;
+  width: 100%;
+  min-height: 32px;
+  padding: 4px 10px;
+  border: 0;
+  background: transparent;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.25;
+  text-align: left;
+  cursor: pointer;
+}
+
+.steps li button:hover {
+  background: var(--fill);
+}
+
+.steps li button:focus-visible {
+  outline-offset: -3px;
+}
+
+.steps .step-n {
+  font-variant-numeric: tabular-nums;
+}
+
+.steps li:is(.is-todo) button,
+.steps .step-n {
+  color: var(--muted);
+}
+
+.steps li.is-current button {
+  background: var(--ink);
+  color: var(--on-ink);
+  font-weight: 700;
+}
+
+.steps li.is-current .step-n {
+  color: inherit;
+}
+
+.steps .bp-step-tag {
+  margin-left: 8px;
+  color: var(--ink);
+}
+
+/* On a phone the steps are a short list that scrolls, so that the picture is never far. */
+@media (max-width: 899px) {
+  .steps {
+    max-height: 236px;
+    overflow-y: auto;
+    background: var(--surface);
+  }
+  .steps .phase,
+  .steps .phase:first-child {
+    padding: 12px 10px 4px;
+  }
+  .steps li button {
+    min-height: 42px;
+  }
+}
+
+/* ── The step ─────────────────────────────────────────── */
+
+.bp-title {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px 16px;
+  align-items: end;
+}
+
+.bp-count {
+  grid-column: 1 / -1;
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+
+.dir {
+  padding: 7px 10px;
+  background: var(--ink);
+  color: var(--on-ink);
+  font-size: 14px;
+  font-weight: 650;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.dir.is-back {
+  background: var(--accent);
+  color: var(--on-accent);
+}
 
 .bp-body {
   display: grid;
-  gap: 16px;
+  gap: 22px;
   min-width: 0;
 }
 
-/* A point dataset's example is a small map of the plane, not pixels: draw it smoothly and larger. */
-.bp-sample.is-points canvas {
-  width: 96px;
-  height: 96px;
-  image-rendering: auto;
+.bp-text {
+  margin: 0;
+  max-width: 62ch;
+  font-size: 17px;
+  text-wrap: pretty;
+}
+
+.formula {
+  overflow-x: auto;
+  padding: 16px 18px;
+  background: var(--surface);
+  font: 500 16px/1.6 var(--mono);
+  white-space: pre-wrap;
+}
+
+/* Worked examples are tables: their columns stay aligned, so they scroll sideways on a phone. */
+.work {
+  margin: 0;
+  overflow-x: auto;
+  font: 400 14px/1.6 var(--mono);
+  color: var(--ink-2);
+  white-space: pre;
+}
+
+.work b {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+/* A sentence set in the worked-example type: it may wrap. */
+.work.bp-wrap {
+  white-space: pre-wrap;
+}
+
+.tensors {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 24px 32px;
+  align-items: flex-start;
+}
+
+.tensor {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.tensor-cap {
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.tensor-cap b {
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.tensor-body {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.tensor canvas {
+  display: block;
 }
 
 .bp-pixelated {
   image-rendering: pixelated;
-}
-
-.bp-target-name {
-  margin-top: 6px;
-  font-family: var(--mono);
-  font-size: 12px;
-}
-
-/* Frozen layers, and layers no gradient reaches: an ink rule, like the marker in 04 (a setting or
-   a fact about this example, not an alarm). */
-.bp-frozen,
-.bp-dead {
-  margin: 0;
-  padding: 8px 10px;
-  max-width: 72ch;
-  border-left: 3px solid var(--ink);
-  background: var(--surface);
-  font-size: 13.5px;
-  color: var(--ink-2);
-}
-
-.bp-frozen b,
-.bp-dead b {
-  color: var(--ink);
-  font-weight: 700;
-}
-
-/* Worked examples are tables: keep their columns aligned (they scroll sideways on a phone). */
-.bp-body .work {
-  white-space: pre;
-}
-
-/* A sentence set in the worked-example type: it may wrap. */
-.bp-body .work.bp-wrap {
-  white-space: pre-wrap;
 }
 
 /* A colour photo's centre pixels: one small table per channel, side by side when there is room. */
@@ -57,17 +285,40 @@
   display: flex;
   flex-wrap: wrap;
   gap: 4px 32px;
-  margin-top: -10px;
+  margin-top: -12px;
 }
 
-/* "frozen" beside a frozen layer's gradient step in the list. */
-.bp-step-tag {
-  margin-left: 8px;
-  padding: 1px 4px;
-  border: 1px solid currentColor;
-  font: 600 9.5px/1.3 var(--mono);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--muted);
-  vertical-align: 1px;
+/* The loss of this example before and after the step. */
+.loss-compare {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px 32px;
+}
+
+.loss-compare .kpi b {
+  font-size: 40px;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.05em;
+}
+
+.bp-main .notice {
+  margin: 0;
+}
+
+/* Frozen layers, and layers no gradient reaches: a fact about this example, not an alarm. */
+.bp-frozen,
+.bp-dead {
+  margin: 0;
+  max-width: 72ch;
+  padding: 12px 14px;
+  background: var(--fill);
+  font-size: 14px;
+  color: var(--ink-2);
+}
+
+.bp-frozen b,
+.bp-dead b {
+  font-weight: 700;
+  color: var(--ink);
 }

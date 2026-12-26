@@ -2,7 +2,7 @@ import { axisFormat, histogram, histogramSorted, niceTicks, num, share, type Lin
 
 // Number formatting lives with the statistics (DOM-free, so unit tests can check it).
 export { fixed, num, share, sig } from '../analysis/stats';
-import { palette } from './theme';
+import { palette, SANS } from './theme';
 
 /**
  * Canvas helpers for Q–Q plots and compact histograms, shared by the Distributions section and the
@@ -78,8 +78,28 @@ export interface HistPlot {
   at(px: number): string | null;
 }
 
-export const MONO = '"IBM Plex Mono", ui-monospace, monospace';
-export const SANS = 'Archivo, "Helvetica Neue", Arial, sans-serif';
+/** Not known yet: the even screen of dots of `.unknown` (src/styles.css), and why, on a clear strip. */
+export function drawUnknown(ctx: CanvasRenderingContext2D, r: Rect, why = ''): void {
+  const p = palette();
+  ctx.fillStyle = p.hair;
+  ctx.beginPath();
+  for (let y = r.y + 4, k = 0; y <= r.y + r.h - 3; y += 4, k++) {
+    for (let x = r.x + (k % 2 ? 8 : 4); x <= r.x + r.w - 3; x += 8) {
+      ctx.moveTo(x + 2, y);
+      ctx.arc(x, y, 2, 0, 2 * Math.PI);
+    }
+  }
+  ctx.fill();
+  if (!why) return;
+  ctx.font = `600 14px ${SANS}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const w = Math.min(r.w, ctx.measureText(why).width + 24);
+  ctx.fillStyle = p.surface;
+  ctx.fillRect(r.x + (r.w - w) / 2, r.y + r.h / 2 - 18, w, 36);
+  ctx.fillStyle = p.ink;
+  ctx.fillText(why, r.x + r.w / 2, r.y + r.h / 2 + 1, w - 12);
+}
 
 /** Smallest and largest finite value across `arrays`, or null when there are none. */
 function rawExtent(arrays: ArrayLike<number>[]): [number, number] | null {
@@ -113,16 +133,9 @@ function extent(arrays: ArrayLike<number>[]): [number, number] {
 export function drawQQ(ctx: CanvasRenderingContext2D, rect: Rect, series: QQSeries[], opts: QQOptions): QQPlot {
   const p = palette();
   if (!series.some((s) => Math.min(s.x.length, s.y.length) > 0)) {
-    // Nothing to plot: a frame and a message, no ticks.
-    const plot: Rect = { x: rect.x + 1, y: rect.y + 26, w: rect.w - 2, h: Math.max(10, rect.h - 26 - 36) };
-    ctx.strokeStyle = p.hair;
-    ctx.lineWidth = 1;
-    ctx.strokeRect(plot.x + 0.5, plot.y + 0.5, plot.w - 1, plot.h - 1);
-    ctx.fillStyle = p.muted;
-    ctx.font = `500 12px ${SANS}`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(opts.empty ?? 'No values', plot.x + plot.w / 2, plot.y + plot.h / 2);
+    // Nothing to plot: no ticks, only why.
+    const plot: Rect = { x: rect.x, y: rect.y, w: rect.w, h: rect.h };
+    drawUnknown(ctx, plot, opts.empty ?? 'No values');
     return { plot, nearest: () => null, column: () => null };
   }
   let [x0, x1] = extent(series.map((s) => s.x));
@@ -137,7 +150,7 @@ export function drawQQ(ctx: CanvasRenderingContext2D, rect: Rect, series: QQSeri
   const R = 6;
   const yTicks = niceTicks(y0, y1, Math.max(3, Math.min(6, Math.floor((rect.h - T - B) / 34))));
   const yAxis = axisFormat(yTicks.step, Math.max(Math.abs(y0), Math.abs(y1)));
-  ctx.font = `400 10px ${MONO}`;
+  ctx.font = `400 11px ${SANS}`;
   let labelW = 0;
   for (const t of yTicks.ticks) labelW = Math.max(labelW, ctx.measureText(yAxis.fmt(t)).width);
   const L = Math.ceil(labelW) + 10;
@@ -153,21 +166,20 @@ export function drawQQ(ctx: CanvasRenderingContext2D, rect: Rect, series: QQSeri
   for (const t of yTicks.ticks) ctx.fillRect(plot.x, Math.round(ty(t)), plot.w, 1);
   for (const t of xTicks.ticks) ctx.fillRect(Math.round(tx(t)), plot.y, 1, plot.h);
   ctx.fillStyle = p.ink;
-  ctx.fillRect(plot.x, plot.y + plot.h, plot.w, 1);
-  ctx.fillRect(plot.x - 1, plot.y, 1, plot.h + 1);
+  ctx.fillRect(plot.x, plot.y + plot.h, plot.w, 2);
 
   ctx.fillStyle = p.muted;
-  ctx.font = `400 10px ${MONO}`;
+  ctx.font = `400 11px ${SANS}`;
   ctx.textAlign = 'right';
   ctx.textBaseline = 'middle';
   for (const t of yTicks.ticks) ctx.fillText(yAxis.fmt(t), plot.x - 6, ty(t));
   ctx.textAlign = 'center';
   ctx.textBaseline = 'top';
   for (const t of xTicks.ticks) ctx.fillText(xAxis.fmt(t), tx(t), plot.y + plot.h + 5);
-  ctx.font = `500 11px ${SANS}`;
+  ctx.font = `500 13px ${SANS}`;
   ctx.textAlign = 'left';
   ctx.textBaseline = 'alphabetic';
-  ctx.fillText(opts.yTitle + yAxis.suffix, rect.x, rect.y + 11);
+  ctx.fillText(opts.yTitle + yAxis.suffix, rect.x, rect.y + 13);
   ctx.textAlign = 'right';
   ctx.fillText(opts.xTitle + xAxis.suffix, plot.x + plot.w, plot.y + plot.h + 31);
 
@@ -190,7 +202,7 @@ export function drawQQ(ctx: CanvasRenderingContext2D, rect: Rect, series: QQSeri
     ctx.rect(plot.x, plot.y, plot.w, plot.h);
     ctx.clip();
     ctx.strokeStyle = p.accent;
-    ctx.lineWidth = 1.5;
+    ctx.lineWidth = 2;
     ctx.setLineDash([6, 4]);
     ctx.beginPath();
     ctx.moveTo(tx(x0), ty(line.intercept + line.slope * x0));
@@ -321,7 +333,7 @@ export function drawHistogram(ctx: CanvasRenderingContext2D, rect: Rect, values:
   ctx.fillRect(plot.x, base, plot.w, 1);
 
   // Range labels and the zero marker.
-  ctx.font = `400 10px ${MONO}`;
+  ctx.font = `400 11px ${SANS}`;
   ctx.textBaseline = 'top';
   ctx.fillStyle = p.muted;
   ctx.textAlign = 'left';

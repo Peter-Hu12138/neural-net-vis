@@ -63,7 +63,7 @@ export function guessNotice(): HTMLElement {
   const load = h('button', { type: 'button', class: 'btn btn-sm btn-solid', id: 'load-trained' }, 'Load a trained one');
   const train = h('button', { type: 'button', class: 'btn btn-sm', id: 'train-this' }, 'Train it');
   const row = h('div', { class: 'guess-actions' }, load, train);
-  const box = h('div', { class: 'notice guess', id: 'guess', hidden: true }, text, row);
+  const box = h('div', { class: 'notice guess', 'data-ground': 'ink', id: 'guess', hidden: true }, text, row);
   let loading = false;
   let failed: string | null = null;
   const sync = () => {
@@ -115,16 +115,20 @@ export async function drawDigits(atOnce = false): Promise<void> {
 }
 
 /**
- * The two ways in. They are links of the page itself (index.html): their addresses, #tour and
- * #draw, can be copied and opened anywhere, and a click before this script is there counts too.
+ * The three ways in, on the poster. They are links of the page itself (index.html): their addresses
+ * can be copied and opened anywhere, and a click before this script is there counts too.
  */
 export function mountStart(panel: ModelPanel): void {
   models = panel;
   const bar = $('bar');
-  // Sections stop below the sticky bar, whose height depends on how it wraps.
-  const measure = () => document.documentElement.style.setProperty('--bar-h', `${Math.round(bar.offsetHeight)}px`);
+  // Sections stop below what stays of the bar when the page scrolls: all of it, or on a phone the row
+  // with Play (controls.css).
+  const row = bar.querySelector<HTMLElement>('.bar-group')!;
+  const measure = () => document.documentElement.style.setProperty('--bar-h', `${Math.round(bar.offsetHeight || row.offsetHeight)}px`);
   measure();
-  new ResizeObserver(measure).observe(bar);
+  const size = new ResizeObserver(measure);
+  size.observe(bar);
+  size.observe(row);
   const follow = (id: string, go: () => void) =>
     $(id).addEventListener('click', (e) => {
       if (e.ctrlKey || e.metaKey || e.shiftKey) return;
@@ -132,5 +136,6 @@ export function mountStart(panel: ModelPanel): void {
       go();
     });
   follow('start-tour', () => void openTour());
+  follow('start-lab', () => goTo('lab'));
   follow('start-draw', () => void drawDigits());
 }

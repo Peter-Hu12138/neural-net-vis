@@ -1,90 +1,91 @@
-/* Section 06, second half: one weight, its loss curve and its slope (src/ui/valley.ts). */
+/* Backpropagation, second half: one weight, its loss curve and its slope (src/ui/valley.ts). */
+
 .valley {
-  margin-top: 36px;
-  padding-top: 14px;
-  border-top: 1px solid var(--ink);
   display: grid;
-  gap: 16px;
+  gap: 28px;
+  padding-top: clamp(40px, 4.4vw, 72px);
 }
 
 .valley-head {
   display: grid;
-  gap: 6px;
+  gap: 14px;
 }
 
-.valley-head h3,
-.valley-check h4 {
+.valley-lead,
+.valley-check > p {
   margin: 0;
-  font-size: 19px;
-  line-height: 1.1;
-  font-weight: 750;
-  letter-spacing: -0.015em;
-}
-
-.valley-check h4 {
+  max-width: 62ch;
   font-size: 15px;
+  color: var(--ink-2);
 }
 
+.valley-lead {
+  font-size: 17px;
+}
+
+/* The curve on the left and the check of its slopes on the right: two halves that end together. */
 .valley-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 24px var(--gap);
-  align-items: start;
-}
-
-@media (min-width: 900px) {
-  .valley-grid {
-    grid-template-columns: minmax(0, 8fr) minmax(0, 4fr);
-  }
+  gap: 44px clamp(28px, 4vw, 64px);
 }
 
 .valley-main,
 .valley-check {
-  display: grid;
-  gap: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
   min-width: 0;
 }
 
-.valley-pick {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: end;
-  gap: 8px 12px;
+@media (min-width: 900px) {
+  .valley-grid {
+    grid-template-columns: minmax(0, 1fr) clamp(280px, 30vw, 470px);
+  }
 }
 
-.valley-name {
-  font-weight: 700;
-  min-height: 1.45em;
+/* Both pictures take the size of their box. */
+.valley-plot-box,
+.valley-scatter-box {
+  position: relative;
+  overflow: hidden;
+}
+
+.valley-plot-box {
+  flex: 1 1 auto;
+  min-height: clamp(260px, 30vw, 460px);
+}
+
+.valley-scatter-box {
+  height: min(100vw - 2 * var(--gutter), 420px);
+}
+
+@media (min-width: 900px) {
+  .valley-scatter-box {
+    height: clamp(280px, 30vw, 470px);
+  }
+}
+
+.valley-plot,
+.valley-scatter {
+  position: absolute;
+  inset: 0 auto auto 0;
 }
 
 .valley-plot {
-  display: block;
   cursor: ew-resize;
   touch-action: pan-y;
 }
 
-.valley-plot[aria-disabled='true'] {
+.valley-plot:focus-visible {
+  outline-offset: -3px;
+}
+
+.valley-plot[aria-disabled="true"] {
   cursor: default;
 }
 
-.valley-kpis {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 10px;
-}
-
-.valley-kpis .kpi b {
-  font-size: 18px;
-  white-space: nowrap;
-}
-
-.valley-kpis .kpi .label {
-  display: block;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
+.valley-pick,
 .valley-tools {
   display: flex;
   flex-wrap: wrap;
@@ -92,42 +93,60 @@
   gap: 10px 14px;
 }
 
+.valley-name {
+  flex: 1 1 0;
+  min-width: min(100%, 200px);
+  min-height: var(--control);
+  align-content: center;
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+}
+
 .valley-buttons {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 4px;
+}
+
+.valley-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px 16px;
+}
+
+.valley-kpis .kpi b {
+  white-space: nowrap;
 }
 
 .valley-work {
   margin: 0;
-  font: 500 13px/1.5 var(--mono);
   min-height: 1.5em;
+  font: 500 14px/1.5 var(--mono);
 }
 
 .valley-say {
   margin: 0;
-  font-size: 14px;
-  max-width: 62ch;
   min-height: 1.45em;
-}
-
-.valley-scatter {
-  display: block;
-}
-
-.valley-check p {
-  margin: 0;
+  max-width: 62ch;
 }
 
 @media (max-width: 560px) {
   .valley-kpis {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  /* Three rates fit on one row of a phone. */
-  .seg.valley-rates {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+/* On the tour's stage each part fills its half (the title of the section takes 44 px above them). */
+@media (min-width: 1000px) {
+  :root[data-stage="valley"] #valley {
+    height: calc(100% - 44px);
+    grid-template-rows: minmax(0, 1fr);
   }
-  .seg.valley-rates button:last-child:nth-child(odd) {
-    grid-column: auto;
+  :root[data-stage="valley"] :is(.valley-plot-box, .valley-scatter-box) {
+    flex: 1 1 0;
+    height: auto;
+    min-height: 200px;
   }
 }

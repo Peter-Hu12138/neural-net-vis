@@ -1,20 +1,102 @@
-/* Section 02 for point datasets (src/ui/networkView.ts): a note on what the unit maps show. */
+/* Network: the inputs to choose from, the drawing, and what it shows. The drawing takes whatever
+   height the section has (the pad or the map beside it may be taller). */
 
-.nv-plane-note {
-  margin: -4px 0 10px;
-  font-size: 12.5px;
+.sec-net {
+  display: flex;
+  flex-direction: column;
 }
 
-/* Frozen layers are hatched in the diagram, as their cards are in 01. */
-.nv-hatch {
-  display: inline-block;
-  width: 14px;
-  height: 11px;
-  border: 1px solid var(--hair);
-  background-image: repeating-linear-gradient(-45deg, transparent 0 3px, var(--hair) 3px 4.5px);
+#netview {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
 }
 
+.nv-box {
+  flex: 1 0 auto;
+  overflow-y: hidden;
+}
+
+/* Out of the flow: its size follows from the box, never the other way round. */
+.nv-box canvas {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+
+/* ── The input ────────────────────────────────────────── */
+
+.probe-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px 20px;
+  margin-bottom: 24px;
+}
+
+.probe-strip {
+  display: flex;
+  gap: 6px;
+}
+
+.probe-strip > .thumb {
+  width: 44px;
+}
+
+/* Ten pictures run the whole width of the drawing below them. */
+.probe-strip.is-wide {
+  flex: 1 0 100%;
+}
+
+.probe-strip.is-wide > .thumb {
+  flex: 1 1 0;
+  width: auto;
+  min-width: 0;
+  max-width: 64px;
+}
+
+.probe-strip canvas {
+  image-rendering: auto;
+}
+
+.nv-thumb-blank {
+  display: block;
+  aspect-ratio: 1;
+}
+
+.probe-pick {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  align-self: flex-start;
+  gap: 6px 14px;
+}
+
+.probe-strip:not(.is-wide) + .probe-pick {
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.probe-caption {
+  min-width: 25ch; /* the longest one: whether it wraps does not depend on the text */
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Under the drawing ────────────────────────────────── */
+
+.nv-note {
+  margin-top: 10px;
+}
+
+.nv-plane-note,
 .nv-res-note {
-  margin-top: 8px;
-  font-size: 12.5px;
+  margin-top: 4px;
+}
+
+/* Frozen layers are hatched in the drawing, as their cards are in Architecture. */
+.nv-hatch {
+  width: 18px;
+  height: 12px;
+  background: repeating-linear-gradient(-45deg, var(--fill) 0 3px, var(--muted) 3px 4.5px);
 }

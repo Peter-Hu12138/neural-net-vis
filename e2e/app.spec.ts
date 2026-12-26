@@ -193,7 +193,8 @@ test('weights view switches between heatmap, Hinton, numbers and histogram', asy
   await page.locator('#weights').screenshot({ path: `${SHOTS}/04-weights-dense-templates.png`, style: SHOT_STYLE });
   // Hover across the Conv 1 column of the network diagram until a feature map's tooltip shows,
   // then click it: the inspector jumps to that layer and filter.
-  await page.locator('#netview .canvas-box canvas').scrollIntoViewIfNeeded();
+  await page.locator('#netview .canvas-box canvas').evaluate((e) => e.scrollIntoView({ block: 'center' }));
+  await page.waitForTimeout(200); // the scroll has to arrive before the mouse does
   const net = (await page.locator('#netview .canvas-box canvas').boundingBox())!;
   const colW = (net.width - 56) / 5;
   let hit = '';
@@ -361,13 +362,13 @@ test('dark colour scheme uses the dark palette', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'dark' });
   await open(page);
   const bg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
-  expect(bg).toBe('rgb(14, 14, 13)');
+  expect(bg).toBe('rgb(23, 23, 22)');
   await page.click('#step');
   await page.waitForTimeout(400);
   await page.screenshot({ path: `${SHOTS}/08-dark.png`, fullPage: false });
   // An explicit light theme on the root element wins over the OS setting.
   await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'light'));
-  expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe('rgb(245, 245, 242)');
+  expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe('rgb(255, 255, 255)');
 });
 
 test('phone width: single column, no sideways scrolling, drawing still works', async ({ page }) => {

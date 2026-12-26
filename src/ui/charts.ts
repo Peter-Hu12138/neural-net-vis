@@ -4,12 +4,10 @@ import { noun, type DatasetInfo } from '../data/datasets';
 import { store } from '../store';
 import { $, clear, h, int, pct } from './dom';
 import { fitCanvas } from './draw';
-import { classColor, css, onThemeChange, palette, sequential, type RGB } from './theme';
+import { classColor, css, onThemeChange, palette, type RGB, SANS, sequential } from './theme';
 import { hideTip, showTip } from './tip';
+import { drawUnknown } from './qq';
 import './charts.css';
-
-const MONO = '"IBM Plex Mono", ui-monospace, monospace';
-const SANS = 'Archivo, "Helvetica Neue", Arial, sans-serif';
 
 // ── Class names ─────────────────────────────────────────────────────────────
 
@@ -105,8 +103,8 @@ function lineChart(canvas: HTMLCanvasElement, w: number, hgt: number, series: Se
   const ctx = fitCanvas(canvas, w, hgt);
   const L = 44;
   const R = 12;
-  const T = 8;
-  const B = 34;
+  const T = 10;
+  const B = 38;
   const pw = w - L - R;
   const ph = hgt - T - B;
   const ty = (v: number) => {
@@ -119,7 +117,13 @@ function lineChart(canvas: HTMLCanvasElement, w: number, hgt: number, series: Se
   };
   const tx = (v: number) => L + (pw * v) / o.xMax;
 
-  ctx.font = `400 10px ${MONO}`;
+  const anyData = series.some((s) => s.pts.length > 0);
+  if (!anyData && o.empty) {
+    drawUnknown(ctx, { x: 0, y: 0, w, h: hgt }, o.empty);
+    return { L, pw, xMax: o.xMax, series };
+  }
+
+  ctx.font = `400 11px ${SANS}`;
   ctx.textBaseline = 'middle';
   ctx.textAlign = 'right';
   for (const t of o.yTicks) {
@@ -144,21 +148,13 @@ function lineChart(canvas: HTMLCanvasElement, w: number, hgt: number, series: Se
     ctx.fillRect(x - 0.5, T + ph, 1, 4);
   });
   ctx.fillStyle = p.ink;
-  ctx.fillRect(L, T + ph, pw, 1.5);
+  ctx.fillRect(L, T + ph, pw, 2);
   ctx.textAlign = 'right';
   ctx.fillStyle = p.muted;
-  ctx.fillText('epoch', L + pw + R, T + ph + 6 + 12);
+  ctx.font = `500 13px ${SANS}`;
+  ctx.fillText('Epoch', L + pw + 4, T + ph + 6 + 15);
 
   const drawn: Drawn = { L, pw, xMax: o.xMax, series };
-  const anyData = series.some((s) => s.pts.length > 0);
-  if (!anyData && o.empty) {
-    ctx.fillStyle = p.muted;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.font = `500 13px ${SANS}`;
-    ctx.fillText(o.empty, L + pw / 2, T + ph / 2);
-    return drawn;
-  }
   ctx.save();
   ctx.beginPath();
   ctx.rect(L, T - 2, pw + 2, ph + 4);
@@ -185,7 +181,7 @@ function lineChart(canvas: HTMLCanvasElement, w: number, hgt: number, series: Se
     if (!last) continue;
     ctx.fillStyle = s.color;
     ctx.beginPath();
-    ctx.arc(tx(last[0]), ty(last[1]), 3.5, 0, Math.PI * 2);
+    ctx.arc(tx(last[0]), ty(last[1]), 4.5, 0, Math.PI * 2);
     ctx.fill();
   }
   return drawn;
@@ -224,24 +220,24 @@ function nearest(pts: Pt[], x: number): number {
 
 export function mountCharts(): void {
   const root = $('curves');
-  const kpi = (label: string, accent = false) => {
+  const kpi = (label: string, ground: string) => {
     const b = h('b', null, '—');
-    return { el: h('div', { class: `kpi${accent ? ' is-accent' : ''}` }, h('span', { class: 'label' }, label), b), b };
+    return { el: h('div', { class: 'kpi', 'data-ground': ground }, h('span', { class: 'label' }, label), b), b };
   };
-  const kTrainLoss = kpi('Train loss');
-  const kTrainAcc = kpi('Train acc.');
-  const kTestLoss = kpi('Test loss', true);
-  const kTestAcc = kpi('Test acc.', true);
+  const kTrainLoss = kpi('Train loss', 'pale');
+  const kTrainAcc = kpi('Train acc.', 'pale');
+  const kTestLoss = kpi('Test loss', 'ink');
+  const kTestAcc = kpi('Test acc.', 'red');
 
   const lossCanvas = h('canvas', { role: 'img', 'aria-label': 'Cross-entropy loss per epoch, training and test' }) as HTMLCanvasElement;
   const accCanvas = h('canvas', { role: 'img', 'aria-label': 'Accuracy per epoch, training and test' }) as HTMLCanvasElement;
   const confCanvas = h('canvas', { role: 'img', 'aria-label': 'Confusion matrix on the test set' }) as HTMLCanvasElement;
   const logBox = h('input', { type: 'checkbox', id: 'loss-log' }) as HTMLInputElement;
-  const confusedList = h('div', { class: 'hint conf-list' });
+  const confusedList = h('div', { class: 'conf-list' });
   const key = () => h('span', { class: 'key' }, h('span', null, h('i'), 'Train'), h('span', null, h('i', { class: 'is-test' }), 'Test'));
 
-  const lossBox = h('div', { class: 'canvas-box' }, lossCanvas);
-  const accBox = h('div', { class: 'canvas-box' }, accCanvas);
+  const lossBox = h('div', { class: 'chart-box' }, lossCanvas);
+  const accBox = h('div', { class: 'chart-box' }, accCanvas);
   const confBox = h('div', { class: 'canvas-box' }, confCanvas);
   const confWrap = h('div', { class: 'confusion-wrap' }, confBox, confusedList);
   root.append(
@@ -252,11 +248,11 @@ export function mountCharts(): void {
       h(
         'div',
         null,
-        h('div', { class: 'chart-head' }, h('p', { class: 'sub' }, 'Cross-entropy loss'), h('span', { class: 'key' }, key(), h('label', { class: 'check', for: 'loss-log' }, logBox, 'Log scale'))),
+        h('div', { class: 'chart-head' }, h('h3', { class: 'panel-title' }, 'Cross-entropy loss'), h('span', { class: 'key' }, key(), h('label', { class: 'check', for: 'loss-log' }, logBox, 'Log scale'))),
         lossBox,
       ),
-      h('div', null, h('div', { class: 'chart-head' }, h('p', { class: 'sub' }, 'Accuracy'), key()), accBox),
-      h('div', null, h('p', { class: 'sub' }, 'Confusion matrix · test set'), confWrap),
+      h('div', null, h('div', { class: 'chart-head' }, h('h3', { class: 'panel-title' }, 'Accuracy'), key()), accBox),
+      h('div', null, h('div', { class: 'chart-head' }, h('h3', { class: 'panel-title' }, 'Confusion matrix'), h('span', { class: 'label' }, 'Test set')), confWrap),
     ),
   );
 
@@ -288,7 +284,6 @@ export function mountCharts(): void {
     kTestAcc.b.textContent = lastE ? pct(lastE.acc) : '—';
 
     const w = Math.max(260, lossBox.clientWidth);
-    const hgt = Math.round(Math.min(200, Math.max(150, w * 0.36)));
     const xEnd = Math.max(lastP?.epoch ?? 0, lastE?.epoch ?? 0);
     const ax = epochAxis(xEnd);
     const empty = !store.data
@@ -315,17 +310,17 @@ export function mountCharts(): void {
     const lossFmt = lossText;
     if (draw) drawnCharts.set(
       lossCanvas,
-      lineChart(lossCanvas, w, hgt, [
-        { name: 'train', pts: trainLoss, color: p.ink, width: 1.4, fmt: lossFmt },
-        { name: 'test', pts: testLoss, color: p.accent, width: 2, marks: true, fmt: lossFmt },
-      ], { xMax: ax.xMax, xTicks: ax.ticks, xFmt: ax.fmt, yMin, yMax, log, yFmt: (v) => (v >= 1 ? v.toFixed(v % 1 ? 1 : 0) : String(+v.toPrecision(2))), yTicks: ticks, empty }),
+      lineChart(lossCanvas, w, Math.max(150, lossBox.clientHeight), [
+        { name: 'train', pts: trainLoss, color: p.ink, width: 2, fmt: lossFmt },
+        { name: 'test', pts: testLoss, color: p.accent, width: 3, marks: true, fmt: lossFmt },
+      ], { xMax: ax.xMax, xTicks: ax.ticks, xFmt: ax.fmt, yMin, yMax, log, yFmt: (v) => String(+v.toFixed(v >= 1 ? 2 : 4)), yTicks: ticks, empty }),
     );
     const accFmt = (v: number) => pct(v);
     if (draw) drawnCharts.set(
       accCanvas,
-      lineChart(accCanvas, w, hgt, [
-        { name: 'train', pts: trainAcc, color: p.ink, width: 1.4, fmt: accFmt },
-        { name: 'test', pts: evals.map((e) => [e.epoch, e.acc]), color: p.accent, width: 2, marks: true, fmt: accFmt },
+      lineChart(accCanvas, w, Math.max(150, accBox.clientHeight), [
+        { name: 'train', pts: trainAcc, color: p.ink, width: 2, fmt: accFmt },
+        { name: 'test', pts: evals.map((e) => [e.epoch, e.acc]), color: p.accent, width: 3, marks: true, fmt: accFmt },
       ], { xMax: ax.xMax, xTicks: ax.ticks, xFmt: ax.fmt, yMin: 0, yMax: 1, yFmt: (v) => `${Math.round(v * 100)}%`, yTicks: [0, 0.25, 0.5, 0.75, 1], empty }),
     );
     const where = xEnd > 0 ? `, ${xEnd < 10 ? fixed(xEnd, 2) : int(xEnd)} epochs so far` : '';
@@ -363,19 +358,19 @@ export function mountCharts(): void {
     let size: number;
     let swatch = 0;
     if (glyphs) {
-      size = Math.min(340, Math.max(200, avail)); // the styles give it 260, or 340 in a wide section
-      left = top = 22;
+      size = Math.max(200, avail); // the styles say how wide it may be
+      left = top = 24;
     } else if (rotated) {
-      ctx0.font = `500 10px ${MONO}`;
+      ctx0.font = `500 11px ${SANS}`;
       const lw = Math.ceil(Math.max(...short.map((s) => ctx0.measureText(s).width)));
-      size = Math.min(340, Math.max(240, avail));
+      size = Math.max(240, avail);
       left = lw + 10;
       top = lw + 10;
     } else {
-      ctx0.font = `500 11px ${SANS}`;
+      ctx0.font = `500 13px ${SANS}`;
       swatch = 12;
       const lw = Math.ceil(Math.max(...names.map((s) => ctx0.measureText(s).width)));
-      size = Math.min(320, Math.max(220, avail));
+      size = Math.max(220, avail);
       left = lw + swatch + 10;
       top = 24;
     }
@@ -386,7 +381,7 @@ export function mountCharts(): void {
     // Axis labels.
     ctx.fillStyle = p.muted;
     if (glyphs) {
-      ctx.font = `500 10px ${MONO}`;
+      ctx.font = `500 13px ${SANS}`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       for (let k = 0; k < N; k++) {
@@ -394,7 +389,7 @@ export function mountCharts(): void {
         ctx.fillText(info.glyphs[k], left / 2, top + s * (k + 0.5));
       }
     } else if (rotated) {
-      ctx.font = `500 10px ${MONO}`;
+      ctx.font = `500 11px ${SANS}`;
       ctx.textBaseline = 'middle';
       for (let k = 0; k < N; k++) {
         ctx.textAlign = 'right';
@@ -407,7 +402,7 @@ export function mountCharts(): void {
         ctx.restore();
       }
     } else {
-      ctx.font = `500 11px ${SANS}`;
+      ctx.font = `500 13px ${SANS}`;
       ctx.textBaseline = 'middle';
       for (let k = 0; k < N; k++) {
         ctx.fillStyle = classColor(k);
@@ -424,32 +419,37 @@ export function mountCharts(): void {
       }
     }
 
+    if (!conf) {
+      drawUnknown(ctx, { x: left, y: top, w: N * s, h: N * s });
+      return;
+    }
+
     // Cells: the diagonal in ink (share of the class recognised), mistakes in red.
     for (let r = 0; r < N; r++) {
       let rowTotal = 0;
-      if (conf) for (let c = 0; c < N; c++) rowTotal += conf[r * N + c];
+      for (let c = 0; c < N; c++) rowTotal += conf[r * N + c];
       for (let c = 0; c < N; c++) {
-        const n = conf ? conf[r * N + c] : 0;
+        const n = conf[r * N + c];
         const frac = rowTotal ? n / rowTotal : 0;
         let rgb: RGB = p.rgb.surface;
-        if (conf && r === c) rgb = sequential(frac);
-        else if (conf && n) rgb = mixAccent(Math.min(1, frac * 6));
+        if (r === c) rgb = sequential(frac);
+        else if (n) rgb = mixAccent(Math.min(1, frac * 6));
         ctx.fillStyle = css(rgb);
         ctx.fillRect(left + c * s, top + r * s, s - 1, s - 1);
-        if (!conf || !n) continue;
+        if (!n) continue;
         const cx = left + s * (c + 0.5);
         const cy = top + s * (r + 0.5);
         ctx.fillStyle = textOn(rgb);
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         if (big && s >= 48) {
-          ctx.font = `600 ${Math.min(18, Math.round(s / 5))}px ${MONO}`;
-          ctx.fillText(int(n), cx, cy - 7);
-          ctx.font = `500 10px ${MONO}`;
-          ctx.fillText(share(n, rowTotal), cx, cy + 10);
+          const big = Math.max(13, Math.min(44, Math.round(s / 5)));
+          ctx.font = `800 ${big}px ${SANS}`;
+          ctx.fillText(int(n), cx, cy - big * 0.4);
+          ctx.font = `500 ${s < 100 ? 11 : 14}px ${SANS}`;
+          ctx.fillText(share(n, rowTotal), cx, cy + big * 0.6 + 4);
         } else if (s >= 18) {
-          const digits = String(n).length;
-          ctx.font = `500 ${digits >= 3 && s < 26 ? 8.5 : 10}px ${MONO}`;
+          ctx.font = `600 ${Math.max(11, Math.min(17, Math.round(s * 0.32)))}px ${SANS}`;
           ctx.fillText(String(n), cx, cy + 0.5);
         }
       }
@@ -474,7 +474,7 @@ export function mountCharts(): void {
 
     clear(confusedList);
     if (!conf) {
-      confusedList.append(`Rows are the true ${what}, columns the prediction. It fills in after the first evaluation.`);
+      confusedList.append(h('p', null, `Rows are the true ${what}, columns the prediction. It fills in after the first evaluation.`));
       return;
     }
     const pairs: { t: number; p: number; n: number }[] = [];
@@ -483,11 +483,11 @@ export function mountCharts(): void {
     const errors = total - correct;
     const label = (k: number) => (glyphs ? info.glyphs[k] : names[k]);
     confusedList.append(
-      h('p', { class: 'sub', style: { marginTop: '0' } }, 'Most confused'),
-      ...(pairs.length
-        ? pairs.slice(0, 6).map((q) => h('div', { class: 'mono conf-pair' }, `${label(q.t)} → ${label(q.p)}  `, h('span', { class: 'conf-n' }, `${int(q.n)}×`)))
-        : [h('div', null, 'No mistakes on the test set.')]),
-      h('p', { style: { marginTop: '10px' } }, `Rows: true ${what}. Columns: prediction. ${int(errors)} error${errors === 1 ? '' : 's'} out of ${int(total)} test ${noun(info, total)}.`),
+      h('p', { class: 'label' }, 'Most confused'),
+      h('div', { class: 'conf-pairs' }, ...(pairs.length
+        ? pairs.slice(0, 6).map((q) => h('div', { class: 'conf-pair' }, `${label(q.t)} → ${label(q.p)}  `, h('span', { class: 'conf-n' }, `${int(q.n)}×`)))
+        : [h('div', { class: 'conf-pair' }, 'No mistakes on the test set.')])),
+      h('p', null, `Rows: true ${what}. Columns: prediction. ${int(errors)} error${errors === 1 ? '' : 's'} out of ${int(total)} test ${noun(info, total)}.`),
     );
   };
 
@@ -573,6 +573,7 @@ export function mountCharts(): void {
   store.on('data', soon);
   store.on('dataset', soon);
   onThemeChange(soon);
-  new ResizeObserver(schedule).observe(lossBox);
+  const boxes = new ResizeObserver(schedule);
+  for (const b of [lossBox, accBox, confBox]) boxes.observe(b);
   soon();
 }

@@ -231,12 +231,12 @@ Resumes until the 0.2-epoch evaluation lands, then checks:
 
 ![Training curves](screenshots/02-training-curves.png)
 
-### 2.3 Step and +1 Epoch
+### 2.3 Step and +1 epoch
 
 With the Softmax preset and batch size 128:
 
 - Step trains exactly 128 digits.
-- +1 Epoch stops at epoch 1 after `ceil(19,872 / 128) + 1` steps.
+- +1 epoch stops at epoch 1 after `ceil(19,872 / 128) + 1` steps.
 - The final batch straddles the boundary by less than one batch.
 - The bar shows `1.00`.
 
@@ -442,7 +442,7 @@ The 08–11 specs (2.13–2.16) gained CIFAR-10 and point-dataset cases.
 ### 2.22 Regression tests from the datasets review: `e2e/review3-*.spec.ts` (46 tests)
 
 Each spec failed on the build before its fixes:
-- `review3-training` (15 tests): test figures after Pause, Step and +1 Epoch; Train on; points kept; dataset switches; transfer of point models.
+- `review3-training` (15 tests): test figures after Pause, Step and +1 epoch; Train on; points kept; dataset switches; transfer of point models.
 - `review3-models` (10 tests): damaged files; keep-weights; labels; transparent uploads; the accuracies the docs quote.
 - `review3-boundary` (11 tests): main-thread time while training large point networks; feature scales; slices; class marks; accessibility.
 - `review3-views` (5 tests): integrated gradients along the described path; the completeness gap; dead units on point data; wording.
@@ -452,7 +452,9 @@ Each spec failed on the build before its fixes:
 
 ## 3. Design review
 
-The screenshots above were reviewed by eye against the Swiss brief:
+This is the review of the first design. The page has been redesigned since: see section 9.
+
+The screenshots were reviewed by eye against the Swiss brief:
 
 - A grotesk type family (Archivo, with IBM Plex Mono for numbers).
 - A strict 12-column grid with heavy black rules opening each numbered section.
@@ -539,7 +541,7 @@ Their outcome is recorded in section 7.
 
 | Found by | Problem | Fix |
 | --- | --- | --- |
-| Unit test (trainer, +1 epoch) | +1 Epoch trained one extra batch into the next epoch, because the epoch boundary was only detected at the start of the next batch. | The trainer now closes the epoch as soon as the last sample is used. |
+| Unit test (trainer, +1 epoch) | +1 epoch trained one extra batch into the next epoch, because the epoch boundary was only detected at the start of the next batch. | The trainer now closes the epoch as soon as the last sample is used. |
 | Browser test (backprop) | After pausing, the walkthrough still showed the weights frozen at step 0. | The walkthrough stays frozen while training runs and follows the network while paused. |
 | Screenshot review | The epoch counter showed `1.6e-3` after one step. | Fixed two decimals. |
 | Screenshot review | Uppercase labels turned "η" into "Η". | The label reads "Step size"; η is in the formula and text. |
@@ -622,7 +624,7 @@ Five fixers then worked in their own worktrees, each on its own files. Each repr
 
 | Finding | Problem (as reproduced) | Fix |
 | --- | --- | --- |
-| DATA-1, FLOW-1, ANA-1 (high) | On point data, Pause and +1 Epoch left test accuracy, the confusion matrix and the curves at an earlier step: 61.7% shown against a true 100% on Four blobs. | Every stop records a final curve point and evaluates the weights training stopped at. |
+| DATA-1, FLOW-1, ANA-1 (high) | On point data, Pause and +1 epoch left test accuracy, the confusion matrix and the curves at an earlier step: 61.7% shown against a true 100% on Four blobs. | Every stop records a final curve point and evaluates the weights training stopped at. |
 | FLOW-2 (high) | A dataset switch evaluated the new network on the old dataset's test set and recorded it as the new dataset's accuracy. | The trainer drops its data at a switch; every evaluation records which data it measured, and stale ones are discarded. |
 | DATA-2, FLOW-3, FLOW-7 | "Train on" kept trained weights and history, so 200 images showed accuracy learned on 20,000. Noise and Regenerate erased the history of a trained network. | One rule: weights and their history go together. Noise and Regenerate continue the run on new points; count, share and Train on start a fresh experiment from the run's starting weights. |
 | DATA-3 | The feature labelled "sin x₁" computed sin(πx₁). | Labelled "sin πx₁" everywhere. |
@@ -662,7 +664,6 @@ The scenes of `src/tour/scenes.ts` are trained as on the page, from 16 random st
 
 | Step | Claim | Every start must |
 | --- | --- | --- |
-| Cover | Two spirals come apart. | get 97% of the new points right |
 | 1 | One line separates two clouds. | get 98% right within ten seconds at the page's pace |
 | 2 | No straight line gets XOR. | never beat the best line there is (212 of the 300 new points), looked at three times during the training |
 | 3 | Six bent units do. | get 96% right |
@@ -680,7 +681,7 @@ The scenes of `src/tour/scenes.ts` are trained as on the page, from 16 random st
 
 ### 8.3 Smaller parts
 
-- `tests/logo.test.ts` (8 tests): the network behind the wordmark learns its letters, draws them at any resolution, and rests while nobody can see it.
+- `tests/poster.test.ts` (13 tests): the network behind the front page tells its spirals apart from every one of 30 random starts, changes its mind about a point the reader adds, and rests while nobody can see it.
 - `tests/sketches.test.ts` (6 tests): the digits the pad draws by itself are read as what they are.
 - `tests/site.test.ts` (3 tests): link previews name full addresses, and their picture has the size they announce.
 - `tests/review3-training.test.ts` (3 new tests): measuring the test set takes a quarter of the training time at most, however few the examples. They run on a clock that the network itself moves, so they do not depend on the machine.
@@ -727,3 +728,29 @@ The last measurement gives 100 for accessibility on both pages.
 | GitHub's test machine | A test scrolled to the walkthrough and at once asked which layer the network diagram marks. The mark follows what is on screen, which the browser reports a frame or two later. | The page was right. The test waits for the mark. |
 | The whole browser suite once more | A test wanted colour in the first of 60 photos drawn at random. One CIFAR-10 photo in twenty-four is all grey, and that day it came first. | It counts the coloured ones among all 60. |
 | GitHub's test machine, one time in ten | Step 4 says it wipes the weight that matters most, and the loss hardly rose. Opened by its address, the step chose the weight before the training: in 37 of 40 visits another one mattered more, and in 4 the damage did not show at all. | The weight is chosen once the network has learnt. The test measures from outside what each weight is worth. |
+
+## 9. The redesign
+
+The page now looks like a set of posters: flat fields of colour, one typeface, very large titles. The
+old grid of rules and boxes is gone. Colour has a job:
+
+| Field | Meaning |
+| --- | --- |
+| Black | settings and steps |
+| White | the picture |
+| Red | where you put something in |
+| Pale grey | what is read off it |
+
+In the pictures, red and blue are signs and classes. What is not known yet is an even screen of dots.
+
+The behaviour did not change, so the tests above still apply. Where one described the old look (a
+colour, a size, a label), it now describes the new one. Added or tightened:
+
+- `e2e/start.spec.ts`: the poster learns, pauses, takes a point from the reader, and rests out of
+  sight. It used to go on while its lower edge just touched the window.
+- `e2e/tour.spec.ts`: every step still fits its window, now with the plane filling its half from edge
+  to edge.
+- `e2e/core.spec.ts`: the network's drawing fits its box, output labels included, down to a phone.
+
+Every section was looked at in light and dark at 1440 × 900, and at 1920, 1180, 1000 and 390 px, with
+digits, photos and points.

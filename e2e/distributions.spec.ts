@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
 /**
- * Section 08 Distributions and the Q–Q view of the weight inspector, in real Chromium against the
+ * Distributions and the Q–Q view of the weight inspector, in real Chromium against the
  * production build. Screenshots land in docs/screenshots/10-distributions-*.png.
  */
 
@@ -130,18 +130,18 @@ test('pre-activations, activations and gradients come from the layerStats job', 
   // The shared progress bar sits under the one-line status row: nothing below moves while computing.
   const status = page.locator('#dist-root .synced-status');
   // Measured from the section's top: sections above may change height as training updates them.
-  const guideTop = async () => (await page.locator('#dist-root .dist-guide').boundingBox())!.y - (await page.locator('#distributions').boundingBox())!.y;
-  const top0 = await guideTop();
-  expect(Math.round((await status.boundingBox())!.height)).toBe(28);
+  const gridTop = async () => (await page.locator('#dist-root .dist-grid').boundingBox())!.y - (await page.locator('#distributions').boundingBox())!.y;
+  const top0 = await gridTop();
+  expect(Math.round((await status.boundingBox())!.height)).toBe(32);
   await page.click('#dist-q-a');
   await expect(page.locator('#dist-cmp-init')).toBeDisabled();
   await expect(page.locator('#dist-cmp-normal')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('#dist-root .synced-progress')).toBeVisible();
-  expect(await guideTop()).toBe(top0);
-  expect(Math.round((await status.boundingBox())!.height)).toBe(28);
+  expect(await gridTop()).toBe(top0);
+  expect(Math.round((await status.boundingBox())!.height)).toBe(32);
   await expect(panels.first().locator('.dist-stats')).toContainText(/dead units \d+ of \d+/, { timeout: 30_000 });
   await expect(page.locator('#dist-root .progress')).toBeHidden();
-  expect(await guideTop()).toBe(top0);
+  expect(await gridTop()).toBe(top0);
   const step = await raster(page, (r) => r.store.weightsStep);
   await expect(page.locator('#dist-root .synced-status')).toContainText(`Based on the weights at step ${step.toLocaleString('en-US')}`);
   for (let i = 0; i < 3; i++) {
@@ -205,7 +205,7 @@ test('pre-activations, activations and gradients come from the layerStats job', 
   await expect(page.locator('#dist-root .synced-status')).toContainText(`Based on the weights at step ${later.toLocaleString('en-US')}`, { timeout: 30_000 });
   await expect(panels.nth(3).locator('.dist-stats')).toContainText('PPCC r');
 
-  // "Apply to network" in 06 changes the weights but not the step: the result is refreshed (UX-1/F2).
+  // "Apply to network" in Backpropagation changes the weights but not the step: the result is refreshed (UX-1/F2).
   const logits = await panels.nth(3).locator('.dist-stats').textContent();
   const rev = await raster(page, (r) => (r.store as unknown as { weightsRev: number }).weightsRev);
   await page.locator('#backprop').scrollIntoViewIfNeeded();
@@ -356,14 +356,14 @@ test('390 px phone screen: no sideways scrolling, panels stack', async ({ page }
   // The Quantity and Compare controls fold into two even columns with short labels (UX-9).
   const seg = page.locator('#dist-root .dist-controls .seg').first();
   const buttons = seg.locator('button');
-  expect(await buttons.evaluateAll((bs) => bs.map((b) => (b as HTMLElement).innerText.trim()))).toEqual(['WEIGHTS', 'PRE-ACT.', 'ACTIVATIONS', 'GRADIENTS']);
+  expect(await buttons.evaluateAll((bs) => bs.map((b) => (b as HTMLElement).innerText.trim()))).toEqual(['Weights', 'Pre-act.', 'Activations', 'Gradients']);
   await expect(page.locator('#dist-q-z')).toHaveAttribute('aria-label', 'Pre-activations');
   const boxes = await buttons.evaluateAll((bs) => bs.map((b) => ({ h: b.getBoundingClientRect().height, fits: b.scrollWidth <= b.clientWidth })));
   for (const b of boxes) {
     expect(b.fits).toBe(true);
     expect(b.h).toBe(boxes[0].h);
   }
-  expect(Math.round((await page.locator('#dist-root .synced-status').boundingBox())!.height)).toBe(28);
+  expect(Math.round((await page.locator('#dist-root .synced-status').boundingBox())!.height)).toBe(32);
 
   // Off-screen panels are not recomputed while training; they catch up when they scroll in (F8).
   await panels.first().scrollIntoViewIfNeeded();
@@ -505,7 +505,7 @@ test('point datasets: dense layers over the test points, and a notice for an imp
 
   // A conv layer cannot read a list of features: the section says so instead of showing an old network.
   await page.evaluate(() => (window as unknown as { raster: { actions: Actions } }).raster.actions.setSpec([{ kind: 'conv', filters: 4, kernel: 3, act: 'relu', pool: false }]));
-  await expect(page.locator('#dist-root .dist-arch')).toHaveText('Fix the architecture in 01 to see its distributions.');
+  await expect(page.locator('#dist-root .dist-arch')).toHaveText('Fix the layers in Architecture to see their distributions.');
   await expect(page.locator('#dist-root .dist-grid')).toBeHidden();
   await page.evaluate(() => (window as unknown as { raster: { actions: Actions } }).raster.actions.setSpec([{ kind: 'dense', units: 6, act: 'relu' }]));
   await expect(page.locator('#dist-root .dist-arch')).toBeHidden();

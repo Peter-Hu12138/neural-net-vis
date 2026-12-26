@@ -26,7 +26,7 @@ const say = (page: Page) => page.locator('#tour-say');
 const atRest = (page: Page) => expect(page.locator('#tour-run')).toHaveText('Again', { timeout: 60_000 });
 
 async function openAt(page: Page, step: number): Promise<void> {
-  await page.goto(step ? `/#tour-${step}` : '/#tour');
+  await page.goto(`/#tour-${step}`);
   await expect(page.locator('#tour-title')).toBeVisible();
 }
 
@@ -45,18 +45,17 @@ test('the way in, through the steps with the keyboard, and out again', async ({ 
   await page.goto('/');
   await page.getByRole('link', { name: 'Take the tour' }).click();
   const title = page.locator('#tour-title');
-  await expect(title).toHaveText('How a neural network learns');
+  await expect(title).toHaveText('Draw a line');
   await expect(title).toBeFocused();
-  await expect(page).toHaveURL(/#tour$/);
+  await expect(page).toHaveURL(/#tour-1$/);
   // Only the tour is there: one heading of the first level, no control bar.
   await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
   await expect(page.locator('#bar')).toBeHidden();
-  // The cover is alive: the network on stage gets better at the spirals.
-  await expect.poll(() => figure(page, 0), { timeout: 40_000 }).toBeGreaterThan(90);
+  await expect(page.locator('#poster')).toBeHidden();
 
   const titles = ['Draw a line', 'No line will do', 'Bend it', 'Walk downhill', 'Don’t memorise', 'Look for strokes', 'That is the whole idea'];
   for (const [i, t] of titles.entries()) {
-    await page.keyboard.press('ArrowRight');
+    if (i) await page.keyboard.press('ArrowRight');
     await expect(title).toHaveText(t);
     await expect(page).toHaveURL(new RegExp(`#tour-${i + 1}$`));
     await expect(page.locator('.tour-dots [aria-current="step"]')).toHaveText(String(i + 1));
@@ -74,7 +73,8 @@ test('the way in, through the steps with the keyboard, and out again', async ({ 
   await expect(page.locator('#tour-panel')).toHaveCount(0);
   await expect(page.locator('#bar')).toBeVisible();
   await expect(page).not.toHaveURL(/#/);
-  await expect(page.getByRole('link', { name: 'Take the tour' })).toBeFocused();
+  // Out of the tour is into the lab: its control bar is at the top of the window.
+  await expect.poll(() => page.evaluate(() => Math.round(document.querySelector('#bar')!.getBoundingClientRect().top))).toBe(0);
   expect(bad).toEqual([]);
 });
 
@@ -84,11 +84,21 @@ test('addresses: a link opens its step, Back closes the tour, Forward opens it a
   await page.goto('/');
   await page.getByRole('link', { name: 'Take the tour' }).click();
   await page.locator('#tour-next').click();
-  await expect(page).toHaveURL(/#tour-1$/);
+  await expect(page).toHaveURL(/#tour-2$/);
   await page.goBack();
   await expect(page.locator('#tour-panel')).toHaveCount(0);
-  await expect(page.locator('#network')).toBeVisible();
+  await expect(page.locator('#poster')).toBeVisible();
+  expect(await page.evaluate(() => scrollY)).toBe(0);
   await page.goForward();
+  await expect(page.locator('#tour-title')).toHaveText('No line will do');
+  // From the first step, back is the front page.
+  await page.locator('#tour-prev').click();
+  await expect(page.locator('#tour-title')).toHaveText('Draw a line');
+  await page.getByRole('button', { name: 'Back to the front page' }).click();
+  await expect(page.locator('#tour-panel')).toHaveCount(0);
+  await expect(page.locator('#poster')).toBeInViewport({ ratio: 0.9 });
+  // The short address that older links use is the first step.
+  await page.goto('/#tour');
   await expect(page.locator('#tour-title')).toHaveText('Draw a line');
 });
 
@@ -301,13 +311,12 @@ test('the reader’s own work comes back after the tour', async ({ page }) => {
   const before = await state();
   const said = await page.locator('#model-provenance').textContent();
   await page.getByRole('link', { name: 'Take the tour' }).click();
-  await page.keyboard.press('ArrowRight');
   await expect.poll(() => figure(page, 1)).toBeGreaterThan(100);
   await page.keyboard.press('Escape');
   await expect.poll(async () => (await state()).dataset).toBe('moons');
   expect(await state()).toEqual(before);
   await expect(page.locator('#model-provenance')).toHaveText(`As it was before the tour. ${said}`);
-  await expect(page.locator('#model-eval')).toContainText('before any further training');
+  await expect(page.locator('#model-eval')).toContainText('before further training');
 });
 
 test('the code shown is the page’s own, with its line numbers', async ({ page }) => {
@@ -333,18 +342,18 @@ test('the code shown is the page’s own, with its line numbers', async ({ page 
 for (const [w, h] of [[1280, 720], [1440, 900], [1920, 1080]] as const) {
   test(`every step fits a ${w} × ${h} screen without scrolling`, async ({ page }) => {
     await page.setViewportSize({ width: w, height: h });
-    await openAt(page, 0);
-    for (let step = 0; step <= 7; step++) {
-      if (step) await page.keyboard.press('ArrowRight');
+    await openAt(page, 1);
+    for (let step = 1; step <= 7; step++) {
+      if (step > 1) await page.keyboard.press('ArrowRight');
       await page.waitForTimeout(step === 4 ? 2500 : 900);
       expect(await overflow(page), `step ${step}`).toBeLessThanOrEqual(1);
     }
   });
 }
 
-test('on a slow machine the cover still fits, and the border still bends', async ({ page }) => {
+test('on a slow machine the steps still fit, and the border still bends', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  await openAt(page, 0);
+  await openAt(page, 3);
   const cdp = await page.context().newCDPSession(page);
   await cdp.send('Emulation.setCPUThrottlingRate', { rate: 12 });
   // The network is asked about fewer points of the plane now…
@@ -358,9 +367,9 @@ test('on a slow machine the cover still fits, and the border still bends', async
 
 test('on a phone the steps stack, with the way on always in reach', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await openAt(page, 0);
-  for (let step = 0; step <= 7; step++) {
-    if (step) await page.locator('#tour-next').click();
+  await openAt(page, 1);
+  for (let step = 1; step <= 7; step++) {
+    if (step > 1) await page.locator('#tour-next').click();
     await page.waitForTimeout(700);
     const m = await page.evaluate(() => {
       const next = document.querySelector('#tour-next')!.getBoundingClientRect();
@@ -368,13 +377,4 @@ test('on a phone the steps stack, with the way on always in reach', async ({ pag
     });
     expect(m, `step ${step}`).toEqual({ wide: 0, next: true, top: 0 });
   }
-});
-
-test('with reduced motion the cover learns once and rests', async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: 'reduce' });
-  await openAt(page, 0);
-  await atRest(page);
-  await page.waitForTimeout(6000);
-  await expect(page.locator('#tour-run')).toHaveText('Again');
-  expect(await figure(page, 0)).toBeGreaterThan(95);
 });

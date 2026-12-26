@@ -1,27 +1,90 @@
-/* 04 Weights: the frozen-layer marker. Frozen is a state, but not an alarm, so it is set in ink with
-   a heavy rule rather than in the accent red. */
+/* Weights: what to look at, the drawing on a white card, and the layer's figures beside it. The
+   card takes the height that is left of the row, so the section ends with the layers next to it. */
+
+.sec-weights {
+  display: flex;
+  flex-direction: column;
+}
+
+#inspector {
+  container-type: inline-size;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.insp-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+  align-items: end;
+}
+
+.insp-head .select {
+  min-width: 124px;
+}
+
+.insp-body {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: 1fr auto;
+  gap: 18px 28px;
+}
+
+.insp-canvas {
+  min-height: 240px;
+  max-height: 580px;
+  overflow: auto;
+  padding: 20px;
+}
+
+.insp-canvas canvas {
+  display: block;
+}
+
+.insp-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+  align-content: space-between;
+  gap: 12px 20px;
+  margin: 0;
+}
+
+.insp-stats dt {
+  font-size: 13px;
+  line-height: 1.35;
+  color: var(--muted);
+}
+
+.insp-stats dd {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+@container (min-width: 700px) {
+  .insp-body {
+    grid-template-columns: minmax(0, 1fr) 210px;
+    grid-template-rows: 1fr;
+  }
+
+  .insp-canvas {
+    max-height: 460px;
+  }
+
+  .insp-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
 
 .insp-frozen {
-  margin: 0 0 12px;
-  padding: 7px 10px;
-  border-left: 3px solid var(--ink);
-  background: var(--surface);
-  font-size: 13px;
-  color: var(--ink-2);
-  max-width: 72ch;
-}
-
-.insp-frozen b {
-  color: var(--ink);
-  font-weight: 700;
-}
-
-.insp-frozen-kv {
-  font: 600 10px/1 var(--mono);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  padding: 3px 5px;
-  border: 1px solid currentColor;
-  color: var(--ink);
-  align-self: center;
+  margin: 0;
+  max-width: 78ch;
 }

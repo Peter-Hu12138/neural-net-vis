@@ -92,9 +92,10 @@ test('point data: 06 names classes once, 09 says "a unit", 10 integrates along t
   await expect(main).toContainText(/Logit for Class \d:/);
   await expect(main).not.toContainText('class Class');
 
-  // 09: "Pick a unit" (ANA-8, design-5); the note speaks of the plane (design-14a).
+  // Units: a unit is shown before one is picked; the note speaks of the plane (design-14a).
   await page.locator('#units').scrollIntoViewIfNeeded();
-  await expect(page.locator('#units-detail .hint')).toContainText(/^Pick a unit to see the 16 test points/);
+  await expect(page.locator('#units-detail h3')).toHaveText(/^Unit \d$/);
+  await expect(page.locator('#units-detail .units-point')).toHaveCount(16 + 8, { timeout: 60_000 });
   await expect(page.locator('#note-units')).toHaveText('What each unit responds to: the test points that excite it most, and its response across the plane.');
 
   // 10 on points near the centre: when the predicted class scores even higher at the origin, the
@@ -184,7 +185,7 @@ test('a ReLU unit dead on every test point but firing on the map says "never fir
   await expect(page.locator('#units-root .units-key')).toContainText(/never fires? on a test point \(dead on the data\)/);
   await expect(page.locator('#units-root .units-key')).toContainText(/(Its map|maps?) still shows? where (it|they) would fire: (a region|regions) no test point reaches\./);
   await first.click();
-  await expect(page.locator('#units-detail .units-stats')).toContainText('never fires on a test point');
+  await expect(page.locator('#units-detail .units-stats')).toContainText('Fires never on a test point');
   await expect(page.locator('#units-detail')).toContainText('Its map shows where it would fire: a region no test point reaches.');
 });
 
@@ -196,7 +197,7 @@ test('11 counts the points its map holds; 09 names the slice on 3-D data (ANA-6,
   await expect(page.locator('#fact-data')).toContainText('1,800 test');
   await expect(page.locator('#note-embed')).toHaveText('How a layer arranges 999 test points, flattened to two dimensions with PCA or t-SNE.');
   await page.locator('#embedding').scrollIntoViewIfNeeded();
-  await expect(page.locator('#embed-stats')).toContainText('Points 999 · 333 of each', { timeout: 60_000 });
+  await expect(page.locator('#embed-stats')).toContainText('Points 999 333 of each', { timeout: 60_000 });
   // PCA read-outs: plain decimals at one precision for the map, never an exponent (design-9).
   const preview = page.locator('#embed-root').getByText(/^PC1 /).first();
   if (await preview.count()) await expect(preview).toHaveText(/^PC1 −?\d+\.?\d* · PC2 −?\d+\.?\d*$/);

@@ -45,7 +45,7 @@ export function mountControls(): void {
   playBtn.innerHTML = ICON_PLAY;
   playBtn.addEventListener('click', () => (store.running ? pause() : play()));
   const stepBtn = h('button', { class: 'btn', type: 'button', id: 'step', title: 'Train on one batch', disabled: true, onclick: stepOnce }, 'Step');
-  const epochBtn = h('button', { class: 'btn', type: 'button', id: 'epoch', title: 'Train to the end of this epoch, then pause', disabled: true, onclick: runEpoch }, '+1 Epoch');
+  const epochBtn = h('button', { class: 'btn', type: 'button', id: 'epoch', title: 'Train to the end of this epoch, then pause', disabled: true, onclick: runEpoch }, '+1 epoch');
   const resetBtn = h('button', { class: 'btn', type: 'button', id: 'reset', title: 'Re-initialise the weights', onclick: () => rebuild(true) }, 'Reset');
 
   // Speed: a cap on samples per second. Point datasets finish an epoch in a millisecond, so without
@@ -120,11 +120,13 @@ export function mountControls(): void {
   store.on('hyper', renderHyper);
   store.on('dataset', renderSpeed);
 
+  const epochLine = h('span', { class: 'bar-epoch', 'aria-hidden': 'true' });
   root.append(
     h('div', { class: 'bar-group' }, playBtn, stepBtn, epochBtn, resetBtn, speedMenu),
     speedField,
     h('div', { class: 'bar-stats' }, sEpoch.el, sStep.el, sRate.el, sAcc.el),
     hyper,
+    epochLine,
   );
 
   const update = () => {
@@ -142,6 +144,9 @@ export function mountControls(): void {
     const ep = s?.epochFraction ?? 0;
     // Point datasets run thousands of epochs; past 100 the decimals only flicker.
     sEpoch.b.textContent = ep < 100 ? ep.toFixed(2) : int(Math.floor(ep));
+    // How far into the epoch it is. One that takes under a second would only flicker: the line stays whole.
+    const quick = !!s && !!store.data && s.samplesPerSec > store.data.trainY.length;
+    epochLine.style.setProperty('--epoch', String(running ? (quick ? 1 : ep % 1) : ep % 1));
     sStep.b.textContent = s ? int(s.step) : '0';
     sRate.b.textContent = running && s ? int(s.samplesPerSec) : '—';
     const last = store.evals[store.evals.length - 1];

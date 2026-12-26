@@ -19,7 +19,7 @@ export function confidence(pmax: number, classes: number): number {
 
 /** How far a region's colour moves from the surface toward its class colour. */
 export function shadeAmount(conf: number, discrete: boolean): number {
-  return discrete ? 0.4 : 0.03 + 0.45 * Math.pow(conf, 0.9);
+  return discrete ? 0.62 : 0.06 + 0.62 * Math.pow(conf, 0.9);
 }
 
 /**
