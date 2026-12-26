@@ -13,7 +13,11 @@ export interface Scene {
   pace: number;
   /** Examples after which the training rests. */
   rest: number;
+  /** Examples after which the steps get ten times smaller, so that it comes to rest and not to a halt in mid-jolt. */
+  calm?: number;
 }
+/** How much smaller the learning rate is from `calm` on. */
+export const CALM = 0.1;
 
 const dense = (act: Act, ...units: number[]): LayerSpec[] => units.map((u) => ({ kind: 'dense', units: u, act }));
 const adam = (lr: number): Hyper => ({ optimizer: 'adam', lr, batchSize: 10 });
@@ -41,5 +45,6 @@ export const FEW: Scene = {
   hyper: adam(0.03),
   pace: 2000,
   rest: 15_000,
+  calm: 12_000,
 };
 export const MANY: Scene = { ...FEW, data: { ...FEW.data, count: 2000, trainRatio: 0.3 } };

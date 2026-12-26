@@ -7,7 +7,7 @@ import { Rng } from '../src/nn/rng';
 import { ENGINE_LINES, excerpt } from '../src/tour/code';
 import { bestLine, countRight, lineOf, weightsFor } from '../src/tour/line';
 import { hashOf, stepIn } from '../src/tour/route';
-import { FEW, LINE, MANY, XOR_BENT, XOR_FLAT, XOR_LINE, type Scene } from '../src/tour/scenes';
+import { CALM, FEW, LINE, MANY, XOR_BENT, XOR_FLAT, XOR_LINE, type Scene } from '../src/tour/scenes';
 
 /** What a step claims must not depend on luck: every claim is checked from this many random starts. */
 const STARTS = 16;
@@ -42,6 +42,7 @@ function run(scene: Scene, seed: number, at: number[]): { train: number; test: n
         net.forward(x.subarray(2 * i, 2 * i + 2));
         net.backward(d.trainY[i]);
       }
+      opt.lr = scene.hyper.lr * (scene.calm && seen >= scene.calm ? CALM : 1);
       opt.step(1 / m);
       seen += m;
     }
@@ -108,7 +109,8 @@ describe('what the tour says is true from every random start', () => {
     expect(median(few.map((r) => r.test))).toBeGreaterThan(0.77);
     expect(median(few.map((r) => r.test))).toBeLessThan(0.84);
     expect(Math.min(...few.map((r) => r.train - r.test))).toBeGreaterThan(0.12);
-    // Ten times the examples: the gap closes, and new points fare better.
+    // Ten times the examples: the gap closes, and new points fare better, whatever the two starts.
+    expect(Math.min(...many.map((r) => r.test))).toBeGreaterThan(Math.max(...few.map((r) => r.test)));
     expect(Math.max(...many.map((r) => Math.abs(r.train - r.test)))).toBeLessThan(0.04);
     expect(median(many.map((r) => r.test))).toBeGreaterThan(median(few.map((r) => r.test)) + 0.03);
   }, 30_000);

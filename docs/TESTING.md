@@ -767,3 +767,10 @@ tried to break it (each played by an AI agent). What they found, and what became
 | Back left the tour from any step. | Back goes one step back. |
 | At two device pixels per CSS pixel, the large plane made 14 to 20 long tasks in four seconds of training. | None: it is drawn at 1.5 pixels until training pauses. With the CPU slowed four times, 7 remain. |
 | The bars of one column started from different zeros. | One zero for each column. |
+
+A browser test then failed once in 175, on step 5's claims. The network trains with Adam in batches
+of ten, and in about 1% of moments it is in the middle of a jolt: the gap between its own examples
+and new ones shrank to 7 points once, and once new points did not fare better with 600 examples. The
+last fifth of the training now takes ten times smaller steps. Over 40 random starts, looked at 26
+times each around the end, the gap was never below 13 points (1.5 before), and the sentence about new
+points appears only when the figures beside it say the same.

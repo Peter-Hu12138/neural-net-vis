@@ -1,5 +1,6 @@
 import './tour.css';
-import { pageUntouched, pause, play, restorePage, savePage, setSpeed, type SavedPage } from '../actions';
+import { CALM } from './scenes';
+import { pageUntouched, pause, play, restorePage, savePage, setHyper, setSpeed, type SavedPage } from '../actions';
 import { AUTHOR, REPO } from '../site';
 import { store } from '../store';
 import { boundaryOpts, setBoundaryOpts } from '../ui/boundary2d';
@@ -137,6 +138,7 @@ export function createTour(lab: Lab): Tour {
   const onStatus = () => {
     if (!at) return;
     const s = currentScene();
+    if (s?.calm && store.running && (store.status?.seen ?? 0) >= s.calm && store.hyper.lr === s.hyper.lr) setHyper({ lr: s.hyper.lr * CALM });
     if (s && store.running && (store.status?.seen ?? 0) >= s.rest) pause();
     refresh();
   };

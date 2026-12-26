@@ -348,10 +348,13 @@ export function makeSteps(lab: Lab): Step[] {
           label: () => (store.data?.trainY.length === 600 ? 'Back to 60 examples' : 'Ten times the examples'),
           run: async (alive) => {
             const more = store.data?.trainY.length !== 600;
+            const before = accuracy().test;
             await begin(more ? MANY : FEW);
             if (!more) return '';
-            await until(() => (store.status?.seen ?? 0) > 9000, alive);
-            return 'With 600 examples it no longer pays to bend around single points. The gap closes, and new points fare better.';
+            // The figures waver while it trains: say only what they show.
+            const better = () => accuracy().test > before;
+            await until(() => (store.status?.seen ?? 0) > 9000 && (better() || !store.running), alive);
+            return `With 600 examples it no longer pays to bend around single points. The gap closes${better() ? ', and new points fare better' : ''}.`;
           },
         },
       ],

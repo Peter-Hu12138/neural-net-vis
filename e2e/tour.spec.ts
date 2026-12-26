@@ -228,6 +228,7 @@ test('step 5: 60 examples are learnt by heart; ten times as many close the gap',
   await page.locator('#try-more').click();
   await expect(page.locator('#tour-readings')).toContainText('of its 600 examples right');
   await expect(say(page)).toContainText('The gap closes', { timeout: 60_000 });
+  await atRest(page);
   const [own2, fresh2] = await figures(page);
   expect(Math.abs(own2 - fresh2)).toBeLessThan(5);
   expect(fresh2).toBeGreaterThan(fresh);
