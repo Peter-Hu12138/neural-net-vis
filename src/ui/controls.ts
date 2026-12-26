@@ -150,6 +150,9 @@ export function mountControls(): void {
     sRate.b.textContent = running && s ? int(s.samplesPerSec) : '—';
     const last = store.evals[store.evals.length - 1];
     sAcc.b.textContent = last ? pct(last.acc) : '—';
+    // Next to the poster's 99% a bare 9% reads as a contradiction: this one has learnt nothing yet.
+    const guessing = !!last && last.step === 0 && last.acc < 1.6 / store.info.classes.length;
+    sAcc.lab.textContent = guessing ? 'Untrained' : 'Test acc.';
   };
   update();
   store.on('status', update);

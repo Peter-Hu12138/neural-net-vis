@@ -754,3 +754,16 @@ colour, a size, a label), it now describes the new one. Added or tightened:
 
 Every section was looked at in light and dark at 1440 × 900, and at 1920, 1180, 1000 and 390 px, with
 digits, photos and points.
+
+Three reviews followed, each in a real browser: a designer, a professor and a hiring manager who
+tried to break it (each played by an AI agent). What they found, and what became of it:
+
+| Found | Now |
+| --- | --- |
+| Step 4 called the learning rate the size of the step. | A step is η times the slope, and the text says so. |
+| Step 6 told of the pretrained network while a good one of the reader's stood beside the text. | It always shows the network it tells of. A test covers it. |
+| On a phone the tour's buttons were out of sight of the picture they change. | The picture stands right above them. A test covers it. |
+| Step 4 cut off its formula in windows 761 to 890 px high. | Every step fits; the test tries six laptop windows. |
+| Back left the tour from any step. | Back goes one step back. |
+| At two device pixels per CSS pixel, the large plane made 14 to 20 long tasks in four seconds of training. | None: it is drawn at 1.5 pixels until training pauses. With the CPU slowed four times, 7 remain. |
+| The bars of one column started from different zeros. | One zero for each column. |
